@@ -1,0 +1,34 @@
+name: Docker image
+
+# Builds the image and tries it, since it is what users get: the pages at their released size, the
+# fonts, the dictionaries and the server. Only the release pushes an image.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  pull_request:
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    name: Build and try the image
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: docker build -t tma-office:ci .
+
+      - name: Try it
+        run: scripts/try-image.sh tma-office:ci

@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request replaces its run still going. Runs on main always finish, so every
+# commit there is tested and its cache saved; a release waits for that run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  # Debug info makes CI builds slower to link and caches bigger, and is never read.
+  CARGO_PROFILE_DEV_DEBUG: 0
+
+jobs:
+  check:
+    name: Format, lint and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Toolchain
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup component add rustfmt clippy
+          rustup target add wasm32-unknown-unknown
+
+      # Only main saves: pull requests read its cache, and theirs would crowd it out of the 10 GB.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Format
+        run: cargo xtask fmt --check
+
+      # Every address and checksum in xtask/downloads.tsv still holds.
+      - name: Fonts and dictionaries
+        run: cargo xtask data
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Clippy for the browser
+        run: >-
+          cargo clippy --workspace --exclude xtask --exclude tma-office
+          --target wasm32-unknown-unknown --locked -- -D warnings
+
+      - name: Tests
+        run: cargo test --workspace --locked
+
+  hooks:
+    name: Shell scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Shellcheck
+        run: shellcheck -x scripts/*.sh .githooks/pre-commit .githooks/commit-msg
+
+  dependencies:
+    name: Dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: pages
+            manifest: ./Cargo.toml
+          - part: server
+            manifest: ./apps/server/Cargo.toml
+            arguments: --target x86_64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Licenses, banned crates and crate sources, as deny.toml sets them. Only a change of ours can
+      # fail these; known vulnerabilities, which can appear any day, are in advisories.yml.
+      - name: cargo deny (${{ matrix.part }})
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          command: check bans licenses sources
+          manifest-path: ${{ matrix.manifest }}
+          arguments: ${{ matrix.arguments }}
