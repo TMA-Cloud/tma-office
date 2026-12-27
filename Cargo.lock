@@ -8312,6 +8312,7 @@ dependencies = [
  "web-time",
  "word-check",
  "word-fonts",
+ "word-spelling",
  "wordcraft-engine",
  "wordcraft-fonts",
  "wordcraft-ui-egui",
@@ -8324,6 +8325,15 @@ dependencies = [
  "log",
  "tma-host",
  "wordcraft-fonts",
+]
+
+[[package]]
+name = "word-spelling"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "tma-host",
+ "wordcraft-engine",
 ]
 
 [[package]]

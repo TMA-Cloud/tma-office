@@ -13,6 +13,7 @@ workspace = true
 tma-host = { workspace = true }
 word-check = { workspace = true }
 word-fonts = { workspace = true }
+word-spelling = { workspace = true }
 wordcraft-fonts = { workspace = true }
 wordcraft-engine = { workspace = true }
 wordcraft-ui-egui = { workspace = true }

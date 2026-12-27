@@ -9,15 +9,20 @@ use crate::{Outcome, data, run};
 
 const DIST: &str = "dist/office";
 const PAGES: [&str; 2] = ["apps/word-view", "apps/word-edit"];
+/// Languages whose dictionary WordCraft takes only while it is built. Each adds up to 700 KB to the editor's
+/// download, so not every language there is.
+const BUILT_IN: [&str; 3] = ["fr", "nl", "pt-pt"];
 /// What gets a packed copy beside it. Browsers ask for brotli only over https, so gzip is there too.
 const PACKED: [&str; 7] = ["wasm", "js", "css", "html", "ttf", "aff", "dic"];
 
 /// A release build is less than half the size but takes several times longer, and packs every file.
 pub fn build(release: bool) -> Outcome {
     data::fetch()?;
+    let packs = packs()?;
     for page in PAGES {
         let mut trunk = Command::new("trunk");
         trunk.args(["build", "--locked", "--cargo-profile", "web"]);
+        trunk.env("CRAFT_PROOF_PACKS_DIR", &packs).env("CRAFT_PROOF_EMBED_PACKS", BUILT_IN.join(","));
         // Only then does trunk run wasm-opt.
         if release {
             trunk.arg("--release");
@@ -29,6 +34,20 @@ pub fn build(release: bool) -> Outcome {
             .map_err(|e| format!("{folder}: {e}"))?;
     }
     if release { pack() } else { Ok(()) }
+}
+
+/// The folder of the built-in dictionaries, each with the description WordCraft's build asks for.
+fn packs() -> Result<PathBuf, String> {
+    let folder = std::path::absolute(Path::new(data::FOLDER).join("packs")).map_err(|e| format!("packs: {e}"))?;
+    for locale in BUILT_IN {
+        let file = folder.join(locale).join("pack.toml");
+        let text = format!("locale = \"{locale}\"\nclass = \"Embeddable\"\n");
+        // Writing the same text again would have the editor built anew.
+        if std::fs::read_to_string(&file).ok().as_ref() != Some(&text) {
+            std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
+        }
+    }
+    Ok(folder)
 }
 
 fn copy(from: &Path, to: &Path) -> std::io::Result<()> {

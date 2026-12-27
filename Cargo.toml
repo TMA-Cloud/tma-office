@@ -12,6 +12,7 @@ publish = false
 tma-host = { path = "crates/tma-host" }
 word-check = { path = "crates/word-check" }
 word-fonts = { path = "crates/word-fonts" }
+word-spelling = { path = "crates/word-spelling" }
 
 # WordCraft, all at one commit. To update: change every `rev`, copy its [patch.crates-io] again, run the tests.
 wordcraft-doc = { git = "https://github.com/storytold/wordcraft", rev = "27e60b50c7011196d63794f72514d04bb61981da" }

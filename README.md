@@ -10,15 +10,16 @@ and no port to open. TMA Cloud passes `/office/` on to it.
 The editor is [WordCraft](https://github.com/storytold/wordcraft) by the ArtCraft team, used as a library at one fixed
 commit; see [THIRD-PARTY.md](THIRD-PARTY.md).
 
-| Folder              | What it is                                                                            |
-| ------------------- | ------------------------------------------------------------------------------------- |
-| `apps/word-edit`    | The editor page: WordCraft's editor, with saves that wait for TMA Cloud's answer      |
-| `apps/word-view`    | The view-only page. It has no editor in it, so nothing there can change a file        |
-| `apps/server`       | `tma-office`, the server that hands out the pages on port 3200                        |
-| `crates/tma-host`   | Shared by all pages: TMA Cloud's file API, the edit lock, notices, colours            |
-| `crates/word-check` | Saves a document once in memory before editing; what would be lost makes it view-only |
-| `crates/word-fonts` | Fetches fonts for Arabic, Hindi, Chinese and others only when a document needs them   |
-| `xtask`             | `cargo xtask`: checks, downloads and page builds                                      |
+| Folder                 | What it is                                                                            |
+| ---------------------- | ------------------------------------------------------------------------------------- |
+| `apps/word-edit`       | The editor page: WordCraft's editor, with saves that wait for TMA Cloud's answer      |
+| `apps/word-view`       | The view-only page. It has no editor in it, so nothing there can change a file        |
+| `apps/server`          | `tma-office`, the server that hands out the pages on port 3200                        |
+| `crates/tma-host`      | Shared by all pages: TMA Cloud's file API, the edit lock, notices, colours            |
+| `crates/word-check`    | Saves a document once in memory before editing; what would be lost makes it view-only |
+| `crates/word-fonts`    | Fetches fonts for Arabic, Hindi, Chinese and others only when a document needs them   |
+| `crates/word-spelling` | Fetches spelling dictionaries only for the languages a document is written in         |
+| `xtask`                | `cargo xtask`: checks, downloads and page builds                                      |
 
 ## Build from source
 

@@ -27,6 +27,7 @@ use wordcraft_ui_egui::{Services, WordApp};
 use crate::autosave::{Autosave, Outcome};
 use crate::files::{self, CloudFiles};
 use crate::fonts::{self, Fonts};
+use crate::spelling::Spelling;
 use crate::switch;
 
 /// Where this browser keeps whether AutoSave is off.
@@ -134,6 +135,7 @@ fn build(ctx: &egui::Context, access: Access, bytes: Vec<u8>, dirty: Rc<Cell<boo
         autosave,
         started: web_time::Instant::now(),
         fonts: Fonts::default(),
+        spelling: Spelling::default(),
     }
 }
 
@@ -173,6 +175,7 @@ struct Shell {
     autosave: Autosave,
     started: web_time::Instant,
     fonts: Fonts,
+    spelling: Spelling,
 }
 
 impl Shell {
@@ -181,6 +184,7 @@ impl Shell {
         let named = session.path.as_ref().and_then(|p| p.file_name()).and_then(|n| n.to_str());
         if self.ours.is_none() && named == Some(&self.name) {
             self.ours = Some(session.document_id());
+            self.spelling.look_soon();
         }
         let in_front = self.ours == Some(session.document_id());
         files::set_in_front(in_front);
@@ -261,6 +265,7 @@ impl eframe::App for Shell {
         if self.fonts.take_added() {
             self.app.session.relayout();
         }
+        self.spelling.follow(ctx, &self.app.session);
         self.app.logic(ctx);
         self.save_when_due(ctx);
         // Written at once: a closed tab runs no exit code.
@@ -272,6 +277,7 @@ impl eframe::App for Shell {
         raw.dropped_files.clear();
         if raw.events.iter().any(edits) {
             self.autosave.input(self.now());
+            self.spelling.look_soon();
         }
         self.fonts.follow(ctx, &raw.events);
         embed::before_input(ctx, |out| self.app.frame_input(out));
