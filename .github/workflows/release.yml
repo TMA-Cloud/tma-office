@@ -1,0 +1,237 @@
+name: Release
+
+# The image is built and tried first. Only when that has passed, and CI has passed on the same
+# commit, does the last job tag the image and publish the release, so no image tag points at
+# untested code. TMA Cloud's compose file uses the tag "latest".
+#
+# Start it by pushing a vX.Y.Z tag, or run it by hand: with no tag it releases the version
+# in Cargo.toml and creates that tag on the commit it built.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release (vX.Y.Z); leave empty to release the version in Cargo.toml'
+        required: false
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ghcr.io
+
+jobs:
+  version:
+    name: Check version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      image: ${{ steps.version.outputs.image }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      sha: ${{ steps.version.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # A manual run without a tag releases the commit it was started on.
+          ref: ${{ github.event.inputs.tag || github.sha }}
+          # The tags, to refuse a version that is already released.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Read the tag and Cargo.toml
+        id: version
+        shell: bash
+        # Inputs reach the script as variables, never pasted into its source.
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          PKG_VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="${INPUT_TAG:-v$PKG_VERSION}"
+          else
+            TAG="${GITHUB_REF#refs/tags/}"
+          fi
+          VERSION="${TAG#v}"
+          if [ "$PKG_VERSION" != "$VERSION" ]; then
+            echo "::error::Cargo.toml says $PKG_VERSION but the tag is $TAG"
+            exit 1
+          fi
+          # A release from Cargo.toml creates its tag, so an existing one means it is out already.
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ -z "$INPUT_TAG" ] &&
+            git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "::error::$TAG is already released; raise the version in Cargo.toml first"
+            exit 1
+          fi
+          {
+            echo "tag=$TAG"
+            # Every job builds this commit, since a new tag exists only once the release is out.
+            echo "sha=$(git rev-parse HEAD)"
+            echo "version=$VERSION"
+            # Image names must be lowercase; the repository name is not.
+            echo "image=$REGISTRY/$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+            echo "prerelease=$([[ "$TAG" == *-* ]] && echo true || echo false)"
+          } >> "$GITHUB_OUTPUT"
+          echo "Tag: $TAG, Version: $VERSION"
+
+  # CI already runs on every push to main; a release waits for that run on its commit
+  # instead of repeating it, and is not published unless it passed.
+  ci:
+    name: CI passed
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    permissions:
+      actions: read
+    steps:
+      - name: Wait for CI on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.version.outputs.sha }}
+        run: |
+          for attempt in $(seq 1 90); do
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&per_page=20" \
+              --jq '.workflow_runs | sort_by(.created_at) | last | select(. != null) | "\(.status) \(.conclusion) \(.html_url)"')
+            if [ -z "$run" ]; then
+              # A push starts CI at once; a commit it never saw cannot be released.
+              if [ "$attempt" -ge 3 ]; then
+                echo "::error::CI has not run on $SHA. Push it to main, or start CI on it from the Actions tab, then release again."
+                exit 1
+              fi
+            else
+              read -r status conclusion url <<< "$run"
+              echo "CI is $status ($conclusion): $url"
+              if [ "$status" = completed ]; then
+                [ "$conclusion" = success ] && exit 0
+                echo "::error::CI did not pass on this commit ($conclusion): $url"
+                exit 1
+              fi
+            fi
+            sleep 60
+          done
+          echo "::error::CI on this commit did not finish within 90 minutes"
+          exit 1
+
+  docker:
+    name: Docker image
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.sha }}
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Image labels
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ needs.version.outputs.image }}
+
+      # Pushed by digest only: nobody pulls it until the publish job gives it tags.
+      - name: Build and push the image
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./Dockerfile
+          labels: ${{ steps.meta.outputs.labels }}
+          outputs: type=image,name=${{ needs.version.outputs.image }},push-by-digest=true,name-canonical=true,push=true
+          build-args: |
+            VERSION=${{ needs.version.outputs.version }}
+          # No layer cache: a published image must not be built from a shared cache.
+
+      - name: Try the image
+        env:
+          IMAGE: ${{ needs.version.outputs.image }}@${{ steps.build.outputs.digest }}
+        run: scripts/try-image.sh "$IMAGE"
+
+  publish:
+    name: Publish release
+    needs: [version, ci, docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # 1.4.2 also gets 1.4, 1 and latest; a pre-release (1.5.0-rc.1) only its own tag.
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ needs.version.outputs.image }}
+          flavor: latest=false
+          tags: |
+            type=semver,pattern={{version}},value=${{ needs.version.outputs.tag }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.version.outputs.tag }}
+            type=semver,pattern={{major}},value=${{ needs.version.outputs.tag }}
+            type=raw,value=latest,enable=${{ needs.version.outputs.prerelease == 'false' }}
+
+      - name: Tag the image
+        env:
+          IMAGE: ${{ needs.version.outputs.image }}
+          DIGEST: ${{ needs.docker.outputs.digest }}
+        run: |
+          mapfile -t tags < <(jq -r '.tags[]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
+          args=()
+          for tag in "${tags[@]}"; do args+=(-t "$tag"); done
+          docker buildx imagetools create "${args[@]}" "$IMAGE@$DIGEST"
+          docker buildx imagetools inspect "${tags[0]}"
+
+      - name: Create the release
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
+        with:
+          tag_name: ${{ needs.version.outputs.tag }}
+          target_commitish: ${{ needs.version.outputs.sha }}
+          name: Release ${{ needs.version.outputs.tag }}
+          body: |
+            ## Release ${{ needs.version.outputs.tag }}
+
+            ### Docker Image
+            ```bash
+            docker pull ${{ needs.version.outputs.image }}:${{ needs.version.outputs.version }}
+            ```
+            ${{ needs.version.outputs.prerelease == 'true' && 'This is a pre-release: `latest` still gives the last full release.' || '`latest` gives this release too.' }}
+
+            TMA Cloud fetches it with `./update.sh`.
+          # The changes, from the titles of the merged pull requests.
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
