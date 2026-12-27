@@ -61,12 +61,6 @@ lto = false
 # Not `true`: wasm-opt reads the used browser features from a section that would remove.
 strip = "debuginfo"
 
-# What the image holds: smaller still, for several times the build time and memory.
-[profile.web-release]
-inherits = "web"
-lto = "fat"
-codegen-units = 1
-
 [patch.crates-io]
 krilla = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
 hayro = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }

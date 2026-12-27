@@ -12,12 +12,16 @@ const PAGES: [&str; 2] = ["apps/word-view", "apps/word-edit"];
 /// What gets a packed copy beside it. Browsers ask for brotli only over https, so gzip is there too.
 const PACKED: [&str; 7] = ["wasm", "js", "css", "html", "ttf", "aff", "dic"];
 
-/// A release build is smaller but takes several times longer, and packs every file.
+/// A release build is less than half the size but takes several times longer, and packs every file.
 pub fn build(release: bool) -> Outcome {
     data::fetch()?;
     for page in PAGES {
         let mut trunk = Command::new("trunk");
-        trunk.args(["build", "--locked", "--cargo-profile", if release { "web-release" } else { "web" }]);
+        trunk.args(["build", "--locked", "--cargo-profile", "web"]);
+        // Only then does trunk run wasm-opt.
+        if release {
+            trunk.arg("--release");
+        }
         run(trunk.current_dir(page).env_remove("NO_COLOR"))?;
     }
     for folder in ["fonts", "dictionaries"] {
