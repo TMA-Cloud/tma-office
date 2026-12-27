@@ -3,7 +3,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use tma_host::page::{document, listen, on_window};
+use tma_host::page::{after, document, listen, on_window};
 use wasm_bindgen::prelude::*;
 use web_sys::{
     CanvasRenderingContext2d, Element, HtmlCanvasElement, HtmlElement, ImageData, IntersectionObserver,
@@ -13,6 +13,7 @@ use wordcraft_doc::Document;
 use wordcraft_layout::DocLayout;
 
 use crate::start::element;
+use crate::text::{self, Ruler};
 
 /// CSS pixels in a point at 100%.
 const PX_PER_PT: f64 = 96.0 / 72.0;
@@ -44,9 +45,11 @@ impl Viewer {
         for i in 0..total {
             let frame = page.create_element("div")?;
             frame.set_class_name("page");
-            frame.set_attribute("role", "img")?;
+            frame.set_attribute("role", "group")?;
             frame.set_attribute("aria-label", &format!("Page {} of {total}", i + 1))?;
             frame.set_attribute("data-page", &i.to_string())?;
+            // The drawing, then the text over it.
+            frame.set_inner_html("<div></div><div class=\"text\"></div>");
             scroller.append_child(&frame)?;
             frames.push(frame.unchecked_into());
         }
@@ -56,7 +59,24 @@ impl Viewer {
         viewer.watch()?;
         viewer.connect();
         viewer.say_place();
+        text::copy_paragraphs(&viewer.scroller);
+        viewer.add_text(Rc::new(Ruler::new()?), 0);
         Ok(())
+    }
+
+    /// Lays the text over a few pages at a time, so a long document doesn't hold up the page.
+    fn add_text(self: &Rc<Self>, ruler: Rc<Ruler>, from: usize) {
+        const AT_ONCE: usize = 8;
+        let pages = self.frames.iter().zip(&self.layout.pages).skip(from).take(AT_ONCE);
+        for (frame, page) in pages {
+            if let Some(over) = frame.last_element_child() {
+                over.set_inner_html(&text::html(&self.doc, page, &ruler));
+            }
+        }
+        if from + AT_ONCE < self.frames.len() {
+            let viewer = self.clone();
+            after(0, move || viewer.add_text(ruler, from + AT_ONCE));
+        }
     }
 
     fn fit_width(&self) {
@@ -71,7 +91,8 @@ impl Viewer {
         self.zoom.set(zoom);
         for (frame, page) in self.frames.iter().zip(&self.layout.pages) {
             let (w, h) = (f64::from(page.w) * PX_PER_PT * zoom, f64::from(page.h) * PX_PER_PT * zoom);
-            let _ = frame.set_attribute("style", &format!("width:{w:.2}px;height:{h:.2}px"));
+            let _ =
+                frame.set_attribute("style", &format!("width:{w:.2}px;height:{h:.2}px;--pt:{:.4}px", PX_PER_PT * zoom));
         }
         // The same place in the document stays at the top.
         self.scroller.set_scroll_top((top / height.max(1.0) * f64::from(self.scroller.scroll_height())).round() as i32);
@@ -105,7 +126,9 @@ impl Viewer {
         let image =
             ImageData::new_with_u8_clamped_array_and_sh(wasm_bindgen::Clamped(&pixels), drawn.width, drawn.height)?;
         context.put_image_data(&image, 0.0, 0.0)?;
-        self.frames[i].replace_children_with_node_1(&canvas);
+        if let Some(drawing) = self.frames[i].first_element_child() {
+            drawing.replace_children_with_node_1(&canvas);
+        }
         Ok(())
     }
 
@@ -123,7 +146,9 @@ impl Viewer {
                 if near {
                     viewer.draw(i);
                 } else {
-                    viewer.frames[i].replace_children_with_node_0();
+                    if let Some(drawing) = viewer.frames[i].first_element_child() {
+                        drawing.replace_children_with_node_0();
+                    }
                 }
             }
         });

@@ -62,6 +62,37 @@ main {
   background: #fff;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
 }
+.page > div {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.text i {
+  display: none;
+}
+/* Points from the page's corner become pixels through --pt, so a zoom moves no text by hand. */
+.text p {
+  margin: 0;
+}
+.text span {
+  position: absolute;
+  left: calc(var(--x) * var(--pt));
+  top: calc(var(--y) * var(--pt));
+  font: calc(var(--h) * var(--pt)) / 1 sans-serif;
+  white-space: pre;
+  color: transparent;
+  cursor: text;
+  transform-origin: 0 0;
+  transform: rotate(var(--turn, 0deg)) scaleX(var(--w));
+}
+.text ::selection {
+  background: rgb(0 110 230 / 0.3);
+}
+/* A header is found and read out, but selecting from page to page leaves it out. */
+.repeated {
+  user-select: none;
+  -webkit-user-select: none;
+}
 .page canvas {
   width: 100%;
   height: 100%;
