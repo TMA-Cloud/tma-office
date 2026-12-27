@@ -7,6 +7,7 @@ use web_sys::{Element, HtmlElement};
 use crate::pages::Viewer;
 
 pub async fn run() {
+    page::opening();
     let Some(id) = page::file_id() else { return page::fail("No document was named.") };
     match show(&id).await {
         Ok(()) => page::ready(),

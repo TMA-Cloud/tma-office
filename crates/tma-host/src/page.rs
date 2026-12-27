@@ -119,6 +119,13 @@ pub fn listen(target: &web_sys::EventTarget, event: &str, run: impl FnMut(web_sy
     handler.forget();
 }
 
+/// Says that the document is on its way, in place of the page's own loading.
+pub fn opening() {
+    if let Some(status) = document().and_then(|d| d.get_element_by_id("status")) {
+        status.set_text_content(Some("Opening the document…"));
+    }
+}
+
 /// Replaces the loading text with why nothing could be shown.
 pub fn fail(message: &str) {
     log::error!("{message}");

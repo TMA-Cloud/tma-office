@@ -100,6 +100,11 @@ a.button.main:hover {
   color: var(--label-2);
   pointer-events: none;
 }
+#status progress {
+  width: min(280px, 70vw);
+  margin: 12px auto 0;
+  accent-color: var(--accent);
+}
 .notice {
   position: fixed;
   z-index: 10;

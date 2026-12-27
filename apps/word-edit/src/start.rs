@@ -9,6 +9,7 @@ use crate::files;
 const RENEW_LOCK_MS: i32 = 40_000;
 
 pub async fn run() {
+    page::opening();
     let Some(id) = page::file_id() else { return page::fail("No document was named.") };
     match prepare(&id).await {
         Ok(Ready::Edit(access, bytes, fonts)) => {
