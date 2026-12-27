@@ -15,6 +15,8 @@ mod spelling;
 mod start;
 #[cfg(target_arch = "wasm32")]
 mod switch;
+#[cfg(target_arch = "wasm32")]
+mod theme;
 
 #[cfg(target_arch = "wasm32")]
 fn main() {

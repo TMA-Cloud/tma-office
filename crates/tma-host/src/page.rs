@@ -19,6 +19,16 @@ pub fn file_id() -> Option<String> {
     web_sys::UrlSearchParams::new_with_str(&query).ok()?.get("file").filter(|id| !id.is_empty())
 }
 
+/// Whether TMA Cloud was told to be dark or light; `None` follows the browser. loading.mjs reads it.
+pub fn chosen_dark() -> Option<bool> {
+    let root = document()?.document_element()?.dyn_into::<HtmlElement>().ok()?;
+    match root.style().get_property_value("color-scheme").ok()?.as_str() {
+        "dark" => Some(true),
+        "light" => Some(false),
+        _ => None,
+    }
+}
+
 /// Names the tab after the document, and the address, so a reload opens the same one.
 pub fn set_document(id: &str, name: &str) {
     if let Some(document) = document() {

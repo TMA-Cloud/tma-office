@@ -29,6 +29,7 @@ use crate::files::{self, CloudFiles};
 use crate::fonts::{self, Fonts};
 use crate::spelling::Spelling;
 use crate::switch;
+use crate::theme::CloudTheme;
 
 /// Where this browser keeps whether AutoSave is off.
 const AUTOSAVE: &str = "autosave";
@@ -136,6 +137,7 @@ fn build(ctx: &egui::Context, access: Access, bytes: Vec<u8>, dirty: Rc<Cell<boo
         started: web_time::Instant::now(),
         fonts: Fonts::default(),
         spelling: Spelling::default(),
+        theme: CloudTheme::default(),
     }
 }
 
@@ -176,6 +178,7 @@ struct Shell {
     started: web_time::Instant,
     fonts: Fonts,
     spelling: Spelling,
+    theme: CloudTheme,
 }
 
 impl Shell {
@@ -280,6 +283,8 @@ impl eframe::App for Shell {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         // A document dropped here would take the place of the open one, under its name.
         raw.dropped_files.clear();
+        let chosen = page::chosen_dark().map(|dark| if dark { egui::Theme::Dark } else { egui::Theme::Light });
+        self.theme.follow(chosen, &mut raw.events);
         if raw.events.iter().any(edits) {
             self.autosave.input(self.now());
             self.spelling.look_soon();

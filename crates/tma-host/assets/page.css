@@ -1,35 +1,20 @@
 /* TMA Cloud's own colours, sizes and corners (tma-ui's theme.rs), so these pages look like part of it. */
 :root {
+  /* loading.mjs narrows this to the one chosen in TMA Cloud. */
   color-scheme: light dark;
-  --canvas: #edece8;
-  --surface: #f7f6f3;
-  --raised: #faf9f6;
-  --fill: rgb(120 118 110 / 0.14);
-  --fill-strong: rgb(120 118 110 / 0.24);
-  --label: #2b2a26;
-  --label-2: rgb(43 42 38 / 0.78);
-  --separator: rgb(43 42 38 / 0.17);
-  --accent: #0866cc;
-  --accent-text: #0059b8;
-  --problem: #d70015;
+  --canvas: light-dark(#edece8, #1b1b19);
+  --surface: light-dark(#f7f6f3, #232320);
+  --raised: light-dark(#faf9f6, #2c2c28);
+  --fill: light-dark(rgb(120 118 110 / 0.14), rgb(140 138 128 / 0.2));
+  --fill-strong: light-dark(rgb(120 118 110 / 0.24), rgb(140 138 128 / 0.34));
+  --label: light-dark(#2b2a26, #f5f4f1);
+  --label-2: light-dark(rgb(43 42 38 / 0.78), rgb(240 239 233 / 0.7));
+  --separator: light-dark(rgb(43 42 38 / 0.17), rgb(132 130 120 / 0.34));
+  --accent: light-dark(#0866cc, #0a6fdb);
+  --accent-text: light-dark(#0059b8, #6bb5ff);
+  --problem: light-dark(#d70015, #ff6961);
   --on-accent: #fff;
-  --shadow: 0 8px 28px rgb(0 0 0 / 0.2);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --canvas: #1b1b19;
-    --surface: #232320;
-    --raised: #2c2c28;
-    --fill: rgb(140 138 128 / 0.2);
-    --fill-strong: rgb(140 138 128 / 0.34);
-    --label: #f5f4f1;
-    --label-2: rgb(240 239 233 / 0.7);
-    --separator: rgb(132 130 120 / 0.34);
-    --accent: #0a6fdb;
-    --accent-text: #6bb5ff;
-    --problem: #ff6961;
-    --shadow: 0 8px 28px rgb(0 0 0 / 0.6);
-  }
+  --shadow: 0 8px 28px light-dark(rgb(0 0 0 / 0.2), rgb(0 0 0 / 0.6));
 }
 * {
   box-sizing: border-box;
