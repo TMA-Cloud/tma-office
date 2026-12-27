@@ -1,5 +1,9 @@
 import { defineConfig, devices } from '@playwright/test';
 
+// Emulating a dense screen tells the page its density but measures the canvas without it, which a real
+// phone never does: the editor would come out several times too large.
+const phone = (name) => ({ use: { ...devices[name], deviceScaleFactor: 1 }, grep: /@phone/ });
+
 export default defineConfig({
   testMatch: '*.spec.mjs',
   // The first page of each browser compiles the whole editor.
@@ -16,7 +20,7 @@ export default defineConfig({
     // Without a window Firefox has no WebGL on Linux, so it needs a screen: `xvfb-run -a npm test`.
     { name: 'firefox', use: { ...devices['Desktop Firefox'], headless: false } },
     { name: 'webkit', use: devices['Desktop Safari'] },
-    { name: 'android', use: devices['Pixel 7'], grep: /@phone/ },
-    { name: 'iphone', use: devices['iPhone 15'], grep: /@phone/ },
+    { name: 'android', ...phone('Pixel 7') },
+    { name: 'iphone', ...phone('iPhone 15') },
   ],
 });
