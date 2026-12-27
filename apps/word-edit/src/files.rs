@@ -38,6 +38,10 @@ struct Store {
     ended: Option<(Outcome, f64)>,
     /// Whether the person was told that TMA Cloud can't be reached.
     told: bool,
+    /// Whether they asked for a new file after a save was refused.
+    save_as: bool,
+    /// Whether the lost lock was reported: it is asked for every few seconds.
+    lost: bool,
     answers: Answers,
     wake: Box<dyn Fn()>,
 }
@@ -79,6 +83,30 @@ pub fn take_ended() -> Option<(Outcome, f64)> {
     with_store(|s| s.ended.take()).flatten()
 }
 
+/// Whether to start Save As, once: a notice offered it.
+pub fn take_save_as() -> bool {
+    with_store(|s| std::mem::take(&mut s.save_as)).unwrap_or(false)
+}
+
+/// Someone else holds the lock now, so what is typed here can no longer replace the document.
+pub fn lost(why: &str) {
+    let first = with_store(|s| (!std::mem::replace(&mut s.lost, true)).then_some(s.access.may_create)).flatten();
+    if let Some(may_create) = first {
+        let text = format!("{why} Your changes can't be saved over theirs.");
+        page::notice(Tone::Problem, &text, may_create.then(as_a_new_file));
+    }
+}
+
+fn as_a_new_file() -> page::Action {
+    let start = || {
+        with_store(|s| {
+            s.save_as = true;
+            (s.wake)();
+        });
+    };
+    ("Save as a new file", Rc::new(start))
+}
+
 pub struct CloudFiles {
     browser: Arc<BrowserFiles>,
     answers: Answers,
@@ -96,6 +124,8 @@ impl CloudFiles {
                 by_itself: false,
                 ended: None,
                 told: false,
+                save_as: false,
+                lost: false,
                 answers: answers.clone(),
                 wake: Box::new(wake),
             });
@@ -167,7 +197,7 @@ fn send_next() {
             Ok(_) if save.by_itself && told != Some(true) => {}
             Ok(_) => page::notice(Tone::Info, "Saved to TMA Cloud", None),
             Err(_) if save.by_itself && outcome == Outcome::Unreachable && told == Some(true) => {}
-            Err(e) => refused(&access.name, &e, save.bytes),
+            Err(e) => refused(&access, &e, save.bytes),
         }
         send_next();
     });
@@ -186,11 +216,12 @@ async fn store(access: &Access, save: &Save) -> Result<Access, Error> {
 /// Save As made another file, which is the open one now: others may edit the first again.
 fn went_on(from: &Access, to: &Access) {
     tma_host::unlock_on_leave(&from.id);
+    with_store(|s| s.lost = false);
     page::set_document(&to.id, &to.name);
     page::notice(Tone::Info, &format!("Saved to TMA Cloud as {}", to.name), None);
-    let id = to.id.clone();
+    let to = to.clone();
     wasm_bindgen_futures::spawn_local(async move {
-        if let Err(e) = tma_host::lock(&id).await {
+        if let Err(e) = tma_host::lock(&to.id, &to.user).await {
             log::warn!("the new file isn't locked yet: {}", e.message);
         }
     });
@@ -264,11 +295,15 @@ fn sentence(error: &Error) -> String {
     format!("{}.", error.message.trim_end_matches('.'))
 }
 
-fn refused(name: &str, error: &Error, bytes: Vec<u8>) {
-    let name = name.to_owned();
-    let download = Rc::new(move || download_copy(&name, &bytes));
+fn refused(access: &Access, error: &Error, bytes: Vec<u8>) {
     let text = format!("Not saved. {} Your changes are still open here.", sentence(error));
-    page::notice(Tone::Problem, &text, Some(("Download my copy", download)));
+    let action = if error.is_conflict() && access.may_create {
+        as_a_new_file()
+    } else {
+        let name = access.name.clone();
+        ("Download my copy", Rc::new(move || download_copy(&name, &bytes)) as Rc<dyn Fn()>)
+    };
+    page::notice(Tone::Problem, &text, Some(action));
 }
 
 impl Files for CloudFiles {

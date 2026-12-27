@@ -7,6 +7,8 @@ use crate::http::{Body, Error, bytes, json, send};
 /// The file a page was opened for, and what this person may do with it.
 #[derive(Debug, Clone)]
 pub struct Access {
+    /// Who has it open here, as TMA Cloud's id for them.
+    pub user: String,
     pub id: String,
     pub name: String,
     /// The folder it is in; `None` is the top one.
@@ -39,6 +41,7 @@ struct Item {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Profile {
+    id: String,
     email: String,
     name: Option<String>,
     #[serde(default)]
@@ -62,6 +65,7 @@ pub async fn open(id: &str) -> Result<Access, Error> {
     let info: Info = json(send("GET", &format!("/api/files/{}/info", encoded(id)), Body::None).await?).await?;
     let profile: Profile = json(send("GET", "/api/profile", Body::None).await?).await?;
     Ok(Access {
+        user: profile.id.clone(),
         id: id.to_owned(),
         folder: info.parent_id,
         version: info.content_version,
@@ -82,10 +86,13 @@ pub async fn download(id: &str) -> Result<Vec<u8>, Error> {
     bytes(send("GET", &format!("/api/files/{}/download?inline=1", encoded(id)), Body::None).await?).await
 }
 
-/// Takes or renews the edit lock. `Some(name)` is who holds it instead.
-pub async fn lock(id: &str) -> Result<Option<String>, Error> {
+/// Takes or renews the edit lock. `Some` is who holds it instead, as the start of a sentence:
+/// "You are" when it is the same person in another window.
+pub async fn lock(id: &str, user: &str) -> Result<Option<String>, Error> {
     #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
     struct Holder {
+        user_id: String,
         name: String,
     }
     #[derive(Deserialize)]
@@ -94,7 +101,9 @@ pub async fn lock(id: &str) -> Result<Option<String>, Error> {
         lock: Holder,
     }
     let answer: Answer = json(send("POST", &format!("/api/files/{}/lock", encoded(id)), Body::None).await?).await?;
-    Ok((!answer.acquired).then_some(answer.lock.name))
+    let holder = answer.lock;
+    let who = if holder.user_id == user { "You are".into() } else { format!("{} is", holder.name) };
+    Ok((!answer.acquired).then_some(who))
 }
 
 /// Gives the lock up, also while the page is closing.

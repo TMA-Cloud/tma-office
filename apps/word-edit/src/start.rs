@@ -1,6 +1,6 @@
 //! Everything that must be true before a document may be edited; otherwise the view-only page opens.
 
-use tma_host::page::{self, Tone};
+use tma_host::page;
 use tma_host::{Access, Error};
 
 use crate::files;
@@ -35,8 +35,8 @@ async fn prepare(id: &str) -> Result<Ready, Error> {
     if !access.may_edit {
         return Ok(Ready::ViewOnly("You don't have permission to edit files.".into()));
     }
-    if let Some(holder) = tma_host::lock(id).await? {
-        return Ok(Ready::ViewOnly(format!("{holder} is editing this document right now.")));
+    if let Some(who) = tma_host::lock(id, &access.user).await? {
+        return Ok(Ready::ViewOnly(format!("{who} editing this document in another window.")));
     }
     let checked = match tma_host::download(id).await {
         Ok(bytes) => word_check::safe_to_edit(&access.name, &bytes).map(|()| bytes).map_err(|why| {
@@ -64,12 +64,8 @@ fn keep_lock() {
     page::every(RENEW_LOCK_MS, || {
         let Some(open) = files::open_file() else { return };
         wasm_bindgen_futures::spawn_local(async move {
-            if let Ok(Some(holder)) = tma_host::lock(&open.id).await {
-                page::notice(
-                    Tone::Problem,
-                    &format!("{holder} is now editing this document, so your changes can't be saved over theirs."),
-                    None,
-                );
+            if let Ok(Some(who)) = tma_host::lock(&open.id, &open.user).await {
+                files::lost(&format!("{who} now editing this document in another window."));
             }
         });
     });

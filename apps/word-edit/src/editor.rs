@@ -268,6 +268,11 @@ impl eframe::App for Shell {
         self.spelling.follow(ctx, &self.app.session);
         self.app.logic(ctx);
         self.save_when_due(ctx);
+        if files::take_save_as()
+            && let Err(e) = self.app.run("file.saveAs", json!({}))
+        {
+            log::warn!("Save As didn't start: {e}");
+        }
         // Written at once: a closed tab runs no exit code.
         self.settings.lock().tick(web_time::Instant::now());
     }

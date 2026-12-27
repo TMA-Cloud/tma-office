@@ -1,5 +1,7 @@
 //! `fetch`, with TMA Cloud's error messages kept for the person to read.
 
+use std::sync::OnceLock;
+
 use serde::de::DeserializeOwned;
 use wasm_bindgen::{JsCast as _, JsValue};
 use wasm_bindgen_futures::JsFuture;
@@ -42,6 +44,7 @@ pub(crate) async fn send(method: &str, path: &str, body: Body<'_>) -> Result<Res
     let headers = web_sys::Headers::new().map_err(|_| Error::local("The request couldn't be made."))?;
     // TMA Cloud refuses a change without this header, which another site can't add.
     let _ = headers.set("X-Requested-With", "XMLHttpRequest");
+    let _ = headers.set("X-TMA-Device", device());
     init.set_headers(&headers);
     match body {
         Body::None => {}
@@ -75,6 +78,16 @@ async fn refusal(response: Response) -> Error {
         _ => said.unwrap_or_else(|| format!("TMA Cloud answered with error {status}.")),
     };
     Error { status: Some(status), message }
+}
+
+/// This tab, so a second one of the same person can't take its edit lock. TMA Cloud shows a lock whose
+/// device starts with `browser-` as held in the browser.
+fn device() -> &'static str {
+    static DEVICE: OnceLock<String> = OnceLock::new();
+    DEVICE.get_or_init(|| {
+        let random = || (js_sys::Math::random() * f64::from(u32::MAX)) as u32;
+        format!("browser-{:08x}{:08x}", random(), random())
+    })
 }
 
 pub(crate) async fn json<T: DeserializeOwned>(response: Response) -> Result<T, Error> {
