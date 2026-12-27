@@ -21,14 +21,12 @@ pub struct Access {
 #[serde(rename_all = "camelCase")]
 struct Info {
     name: String,
-    parent_id: Option<String>,
+    content_version: i64,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Item {
-    id: String,
-    #[serde(default)]
     content_version: i64,
 }
 
@@ -59,35 +57,12 @@ pub async fn open(id: &str) -> Result<Access, Error> {
     let profile: Profile = json(send("GET", "/api/profile", Body::None).await?).await?;
     Ok(Access {
         id: id.to_owned(),
-        version: version(id, info.parent_id.as_deref()).await?,
+        version: info.content_version,
         name: info.name,
         may_edit: profile.may("files.edit"),
         may_download: profile.may("files.download"),
         author: profile.name.filter(|n| !n.trim().is_empty()).unwrap_or(profile.email),
     })
-}
-
-/// `/info` doesn't report the content version yet, so it is looked up in the file's folder.
-async fn version(id: &str, parent: Option<&str>) -> Result<i64, Error> {
-    let mut cursor: Option<String> = None;
-    loop {
-        let mut path = "/api/files?background=true".to_owned();
-        if let Some(parent) = parent {
-            path += &format!("&parentId={}", encoded(parent));
-        }
-        if let Some(cursor) = &cursor {
-            path += &format!("&cursor={}", encoded(cursor));
-        }
-        let response = send("GET", &path, Body::None).await?;
-        cursor = response.headers().get("x-next-cursor").ok().flatten();
-        let items: Vec<Item> = json(response).await?;
-        if let Some(item) = items.iter().find(|i| i.id == id) {
-            return Ok(item.content_version);
-        }
-        if cursor.is_none() {
-            return Err(Error::local("The file is no longer in its folder."));
-        }
-    }
 }
 
 /// A file this site serves beside the pages, such as a font.
