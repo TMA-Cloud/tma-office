@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared helpers for the hooks in this directory. Sourced, not run.
 
 if [ -t 2 ]; then
