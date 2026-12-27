@@ -1,0 +1,179 @@
+//! The pages: laid out once, drawn as they come near the screen and let go again after.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use tma_host::page::{document, listen, on_window};
+use wasm_bindgen::prelude::*;
+use web_sys::{
+    CanvasRenderingContext2d, Element, HtmlCanvasElement, HtmlElement, ImageData, IntersectionObserver,
+    IntersectionObserverEntry,
+};
+use wordcraft_doc::Document;
+use wordcraft_layout::DocLayout;
+
+use crate::start::element;
+
+/// CSS pixels in a point at 100%.
+const PX_PER_PT: f64 = 96.0 / 72.0;
+const MIN_ZOOM: f64 = 0.25;
+const MAX_ZOOM: f64 = 4.0;
+const STEP: f64 = 1.25;
+/// The longest canvas side drawn; phones refuse much larger ones.
+const MAX_SIDE: f64 = 4096.0;
+
+pub struct Viewer {
+    doc: Document,
+    layout: DocLayout,
+    scroller: HtmlElement,
+    /// One frame per page, sized before anything is drawn so scrolling never jumps.
+    frames: Vec<HtmlElement>,
+    near: RefCell<Vec<bool>>,
+    zoom: Cell<f64>,
+    /// Follows the window's width until the person picks a zoom.
+    fit: Cell<bool>,
+}
+
+impl Viewer {
+    pub fn start(doc: Document) -> Result<(), JsValue> {
+        let layout = wordcraft_layout::layout(&doc, &mut Default::default(), &Default::default());
+        let page = document().ok_or("no page")?;
+        let scroller = element("pages").ok_or("no place for the pages")?;
+        let total = layout.pages.len();
+        let mut frames = Vec::with_capacity(total);
+        for i in 0..total {
+            let frame = page.create_element("div")?;
+            frame.set_class_name("page");
+            frame.set_attribute("role", "img")?;
+            frame.set_attribute("aria-label", &format!("Page {} of {total}", i + 1))?;
+            frame.set_attribute("data-page", &i.to_string())?;
+            scroller.append_child(&frame)?;
+            frames.push(frame.unchecked_into());
+        }
+        let near = RefCell::new(vec![false; total]);
+        let viewer = Rc::new(Self { doc, layout, scroller, frames, near, zoom: Cell::new(1.0), fit: Cell::new(true) });
+        viewer.fit_width();
+        viewer.watch()?;
+        viewer.connect();
+        viewer.say_place();
+        Ok(())
+    }
+
+    fn fit_width(&self) {
+        let widest = self.layout.pages.iter().map(|p| f64::from(p.w)).fold(1.0, f64::max) * PX_PER_PT;
+        let room = f64::from(self.scroller.client_width()) - 32.0;
+        self.set_zoom((room / widest).min(1.0));
+    }
+
+    fn set_zoom(&self, zoom: f64) {
+        let zoom = zoom.clamp(MIN_ZOOM, MAX_ZOOM);
+        let (top, height) = (f64::from(self.scroller.scroll_top()), f64::from(self.scroller.scroll_height()));
+        self.zoom.set(zoom);
+        for (frame, page) in self.frames.iter().zip(&self.layout.pages) {
+            let (w, h) = (f64::from(page.w) * PX_PER_PT * zoom, f64::from(page.h) * PX_PER_PT * zoom);
+            let _ = frame.set_attribute("style", &format!("width:{w:.2}px;height:{h:.2}px"));
+        }
+        // The same place in the document stays at the top.
+        self.scroller.set_scroll_top((top / height.max(1.0) * f64::from(self.scroller.scroll_height())).round() as i32);
+        if let Some(level) = element("level") {
+            level.set_text_content(Some(&format!("{:.0}%", zoom * 100.0)));
+        }
+        for i in 0..self.frames.len() {
+            if self.near.borrow()[i] {
+                self.draw(i);
+            }
+        }
+    }
+
+    fn draw(&self, i: usize) {
+        if let Err(e) = self.try_draw(i) {
+            log::error!("page {} couldn't be drawn: {e:?}", i + 1);
+        }
+    }
+
+    fn try_draw(&self, i: usize) -> Result<(), JsValue> {
+        let page = &self.layout.pages[i];
+        let ratio = web_sys::window().map_or(1.0, |w| w.device_pixel_ratio());
+        let longest = f64::from(page.w.max(page.h)).max(1.0);
+        let scale = (PX_PER_PT * self.zoom.get() * ratio).min(MAX_SIDE / longest);
+        let drawn = wordcraft_render::render_page(&self.doc, page, scale as f32, &Default::default());
+        let canvas: HtmlCanvasElement = document().ok_or("no page")?.create_element("canvas")?.unchecked_into();
+        canvas.set_width(drawn.width);
+        canvas.set_height(drawn.height);
+        let context: CanvasRenderingContext2d = canvas.get_context("2d")?.ok_or("no 2d canvas")?.unchecked_into();
+        let pixels = drawn.to_straight();
+        let image =
+            ImageData::new_with_u8_clamped_array_and_sh(wasm_bindgen::Clamped(&pixels), drawn.width, drawn.height)?;
+        context.put_image_data(&image, 0.0, 0.0)?;
+        self.frames[i].replace_children_with_node_1(&canvas);
+        Ok(())
+    }
+
+    /// Draws pages within a screen of the view and frees the others.
+    fn watch(self: &Rc<Self>) -> Result<(), JsValue> {
+        let viewer = self.clone();
+        let changed = Closure::<dyn FnMut(js_sys::Array)>::new(move |entries: js_sys::Array| {
+            for entry in entries.iter() {
+                let entry: IntersectionObserverEntry = entry.unchecked_into();
+                let Some(i) = entry.target().get_attribute("data-page").and_then(|n| n.parse::<usize>().ok()) else {
+                    continue;
+                };
+                let near = entry.is_intersecting();
+                viewer.near.borrow_mut()[i] = near;
+                if near {
+                    viewer.draw(i);
+                } else {
+                    viewer.frames[i].replace_children_with_node_0();
+                }
+            }
+        });
+        let options = web_sys::IntersectionObserverInit::new();
+        options.set_root(Some(self.scroller.unchecked_ref::<Element>()));
+        options.set_root_margin("100% 0px");
+        let observer = IntersectionObserver::new_with_options(changed.as_ref().unchecked_ref(), &options)?;
+        changed.forget();
+        for frame in &self.frames {
+            observer.observe(frame);
+        }
+        Ok(())
+    }
+
+    fn pick_zoom(&self, zoom: f64) {
+        self.fit.set(false);
+        self.set_zoom(zoom);
+    }
+
+    fn connect(self: &Rc<Self>) {
+        let on = |id: &str, run: fn(&Self)| {
+            if let Some(button) = element(id) {
+                let viewer = self.clone();
+                listen(&button, "click", move |_| run(&viewer));
+            }
+        };
+        on("out", |v| v.pick_zoom(v.zoom.get() / STEP));
+        on("in", |v| v.pick_zoom(v.zoom.get() * STEP));
+        on("level", |v| {
+            v.fit.set(true);
+            v.fit_width();
+        });
+        let viewer = self.clone();
+        listen(&self.scroller, "scroll", move |_| viewer.say_place());
+        let viewer = self.clone();
+        on_window("resize", move |_| {
+            if viewer.fit.get() {
+                viewer.fit_width();
+            }
+        });
+        let _ = self.scroller.focus();
+    }
+
+    /// The page across the middle of the screen, as "2 of 5".
+    fn say_place(&self) {
+        let middle = self.scroller.scroll_top() + self.scroller.client_height() / 2;
+        let top = self.scroller.offset_top();
+        let i = self.frames.iter().rposition(|f| f.offset_top() - top <= middle).unwrap_or(0);
+        if let Some(place) = element("place") {
+            place.set_text_content(Some(&format!("{} of {}", i + 1, self.frames.len())));
+        }
+    }
+}

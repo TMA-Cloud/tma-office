@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TMA Cloud</title>
+    <link data-trunk rel="css" href="../../crates/tma-host/assets/page.css" />
+    <link data-trunk rel="css" href="view.css" />
+    <link data-trunk rel="rust" data-bin="word-view" data-cargo-profile="web" data-wasm-opt="z" data-weak-refs />
+  </head>
+  <body>
+    <header>
+      <div class="title">
+        <h1 id="name"></h1>
+        <p id="reason">View only</p>
+      </div>
+      <span id="place" aria-live="off"></span>
+      <div class="zoom" role="group" aria-label="Zoom">
+        <button type="button" id="out" aria-label="Zoom out">−</button>
+        <button type="button" id="level" aria-label="Fit the page width">100%</button>
+        <button type="button" id="in" aria-label="Zoom in">+</button>
+      </div>
+      <a class="button" id="download" hidden>Download</a>
+      <a class="button main" id="edit" hidden>Edit</a>
+    </header>
+    <main id="pages" tabindex="0" aria-label="Document"></main>
+    <div id="status" role="status">Opening the document…</div>
+  </body>
+</html>
