@@ -23,6 +23,17 @@ updates:
       cargo-dependencies:
         patterns: ['*']
 
+  # Playwright, which the browser tests run on.
+  - package-ecosystem: npm
+    directory: /tests/browser
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Asia/Dhaka
+    cooldown:
+      default-days: 3
+
   - package-ecosystem: github-actions
     directory: /
     schedule:
