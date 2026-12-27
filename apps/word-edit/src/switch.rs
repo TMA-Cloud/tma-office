@@ -10,15 +10,19 @@ use craft::ui::layout_components::Stack;
 use craft::ui::runtime::inspect::{Facts, Recorded};
 use craft::ui::style::SurfaceKind;
 
+/// The width of the switch with its label. A phone's title bar has less, where the label would break in two.
+const WITH_LABEL: f32 = 80.0;
+
 /// Shows the switch where the editor drew its own; answers whether it was pressed.
 pub fn show(ui: &mut egui::Ui, drawn: Option<&Arc<Recorded>>, on: bool) -> bool {
     let Some(place) = drawn.and_then(|drawn| place(drawn)) else { return false };
     let mut over = ui.new_child(egui::UiBuilder::new().id_salt("tma-autosave").max_rect(place));
     // Nothing beside the old switch is painted over, whatever room the new one asks for.
     over.set_clip_rect(place.expand(1.0));
-    let tip = "Saves to TMA Cloud a few seconds after you stop typing";
+    let tip = "AutoSave: saves to TMA Cloud a few seconds after you stop typing";
     let shown = Stack::new().surface(SurfaceKind::Chrome).pad(Pad::None).show(&mut over, |ui, _| {
-        Switch::new(Bind::given(on)).label("AutoSave").size(ControlSize::Sm).tooltip(TooltipSpec::new(tip)).show(ui)
+        let switch = Switch::new(Bind::given(on)).size(ControlSize::Sm).tooltip(TooltipSpec::new(tip));
+        if place.width() < WITH_LABEL { switch.show(ui) } else { switch.label("AutoSave").show(ui) }
     });
     shown.inner.is_some_and(|switch| switch.response.clicked())
 }
