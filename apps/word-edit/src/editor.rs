@@ -101,7 +101,7 @@ fn build(ctx: &egui::Context, access: Access, bytes: Vec<u8>, dirty: Rc<Cell<boo
     app.autosave = false;
     app.session.author = author;
     sender.dropped(vec![file]);
-    Shell { app, settings, name, ours: None, fonts: Fonts::default() }
+    Shell { app, settings, name, ours: None, old_name: Rc::default(), fonts: Fonts::default() }
 }
 
 /// A wake that asks for a frame; callable from any task.
@@ -132,26 +132,47 @@ fn ask_before_leaving(dirty: Rc<Cell<bool>>) {
 struct Shell {
     app: WordApp,
     settings: SharedSettings<Prefs>,
-    /// The TMA Cloud document's name, and its id in the editor once it is open.
+    /// The name the editor last had for the TMA Cloud document, and its id there once it is open.
     name: String,
     ours: Option<u64>,
+    /// The name to go back to after TMA Cloud refused a new one.
+    old_name: Rc<Cell<Option<String>>>,
     fonts: Fonts,
 }
 
 impl Shell {
-    fn follow_document(&mut self) {
+    fn follow_document(&mut self, ctx: &egui::Context) {
         let session = &self.app.session;
-        let named = session.path.as_ref().and_then(|p| p.file_name()).is_some_and(|n| n.to_str() == Some(&self.name));
-        if self.ours.is_none() && named {
+        let named = session.path.as_ref().and_then(|p| p.file_name()).and_then(|n| n.to_str());
+        if self.ours.is_none() && named == Some(&self.name) {
             self.ours = Some(session.document_id());
         }
-        files::set_in_front(self.ours == Some(session.document_id()));
+        let in_front = self.ours == Some(session.document_id());
+        files::set_in_front(in_front);
+        if let Some(named) = named.filter(|n| in_front && *n != self.name) {
+            self.name = named.to_owned();
+            // After Save As the store has the new name first; otherwise the person renamed it here.
+            if files::open_file().is_some_and(|open| open.name != self.name) {
+                let (old_name, wake) = (self.old_name.clone(), waker(ctx));
+                files::rename(self.name.clone(), move |old| {
+                    old_name.set(Some(old));
+                    wake();
+                });
+            }
+        }
+        if let Some(old) = self.old_name.take()
+            && in_front
+        {
+            self.app.session.path = Some(old.clone().into());
+            self.app.session.relayout();
+            self.name = old;
+        }
     }
 }
 
 impl eframe::App for Shell {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        self.follow_document();
+        self.follow_document(ctx);
         if self.fonts.take_added() {
             self.app.session.relayout();
         }
@@ -168,8 +189,9 @@ impl eframe::App for Shell {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        self.follow_document();
+        let ctx = ui.ctx().clone();
+        self.follow_document(&ctx);
         self.app.ui(ui);
-        self.follow_document();
+        self.follow_document(&ctx);
     }
 }

@@ -10,13 +10,15 @@ use std::sync::{Arc, Mutex, PoisonError};
 use craft::host::{FileError, Files, PendingPick, PickId, PickRequest, Picked, WriteIntent};
 use craft::platform::browser_files::BrowserFiles;
 use tma_host::page::{self, Tone};
-use tma_host::{Access, Error};
+use tma_host::{Access, Answer, Error};
 
 type Answers = Arc<Mutex<HashMap<u64, Picked>>>;
 
 struct Save {
     ticket: u64,
     bytes: Vec<u8>,
+    /// The name of the new file to make; `None` replaces the open one.
+    new_name: Option<String>,
 }
 
 /// Saves go one at a time: each names the version the one before it made.
@@ -44,6 +46,11 @@ pub fn saving() -> bool {
     with_store(|s| s.sending || !s.waiting.is_empty()).unwrap_or(false)
 }
 
+/// The TMA Cloud file that is open now: Save As goes on in the new one.
+pub fn open_file() -> Option<Access> {
+    with_store(|s| s.access.clone())
+}
+
 /// Tells the store whether the document in front is the one TMA Cloud has.
 pub fn set_in_front(ours: bool) {
     with_store(|s| s.in_front = ours);
@@ -52,13 +59,11 @@ pub fn set_in_front(ours: bool) {
 pub struct CloudFiles {
     browser: Arc<BrowserFiles>,
     answers: Answers,
-    name: String,
 }
 
 impl CloudFiles {
     pub fn new(browser: Arc<BrowserFiles>, access: Access, wake: impl Fn() + 'static) -> Self {
         let answers = Answers::default();
-        let name = access.name.clone();
         STORE.with(|s| {
             *s.borrow_mut() = Some(Store {
                 access,
@@ -69,7 +74,7 @@ impl CloudFiles {
                 wake: Box::new(wake),
             });
         });
-        Self { browser, answers, name }
+        Self { browser, answers }
     }
 
     /// A ticket from the browser's own numbering, so the two never clash: a folder pick opens nothing.
@@ -97,20 +102,26 @@ fn send_next() {
     .flatten();
     let Some((access, save)) = next else { return };
     wasm_bindgen_futures::spawn_local(async move {
-        let result = store(&access, &save.bytes).await;
+        let result = store(&access, &save).await;
         with_store(|s| {
             s.sending = false;
-            if let Ok(version) = &result {
-                s.access.version = *version;
-            }
             let picked = match &result {
-                Ok(_) => Picked::Downloaded(s.access.name.clone()),
+                Ok(stored) => {
+                    if stored.id == s.access.id {
+                        // It may have been renamed meanwhile.
+                        s.access.version = stored.version;
+                    } else {
+                        s.access = stored.clone();
+                    }
+                    Picked::Saved { path: s.access.name.clone().into(), file_type: None }
+                }
                 Err(e) => Picked::Failed(e.message.clone()),
             };
             answer(&s.answers, save.ticket, picked);
             (s.wake)();
         });
         match result {
+            Ok(stored) if stored.id != access.id => went_on(&access, &stored),
             Ok(_) => page::notice(Tone::Info, "Saved to TMA Cloud", None),
             Err(e) => refused(&access.name, &e, save.bytes),
         }
@@ -118,23 +129,103 @@ fn send_next() {
     });
 }
 
-async fn store(access: &Access, bytes: &[u8]) -> Result<i64, Error> {
-    word_check::opens_again(bytes).map_err(|e| Error {
+async fn store(access: &Access, save: &Save) -> Result<Access, Error> {
+    word_check::opens_again(&save.bytes).map_err(|e| Error {
         status: None,
         message: format!("The saved file was damaged, so it was not sent. ({e})"),
     })?;
-    tma_host::replace(&access.id, &access.name, access.version, bytes).await
+    match &save.new_name {
+        Some(name) => tma_host::create(access, name, &save.bytes).await,
+        None => {
+            let version = tma_host::replace(&access.id, &access.name, access.version, &save.bytes).await?;
+            Ok(Access { version, ..access.clone() })
+        }
+    }
+}
+
+/// Save As made another file, which is the open one now: others may edit the first again.
+fn went_on(from: &Access, to: &Access) {
+    tma_host::unlock_on_leave(&from.id);
+    page::set_document(&to.id, &to.name);
+    page::notice(Tone::Info, &format!("Saved to TMA Cloud as {}", to.name), None);
+    let id = to.id.clone();
+    wasm_bindgen_futures::spawn_local(async move {
+        if let Err(e) = tma_host::lock(&id).await {
+            log::warn!("the new file isn't locked yet: {}", e.message);
+        }
+    });
+}
+
+/// Asks what the new file is called, then saves it beside the open one.
+fn save_as(ticket: u64, bytes: Vec<u8>, suggested: &str) {
+    let (stem, extension) = suggested.rsplit_once('.').unwrap_or((suggested, "docx"));
+    let (stem, extension) = (stem.to_owned(), extension.to_owned());
+    wasm_bindgen_futures::spawn_local(async move {
+        let full = |name: &str| {
+            let given = name.rsplit_once('.').is_some_and(|(_, end)| end.eq_ignore_ascii_case(&extension));
+            if given { name.to_owned() } else { format!("{name}.{extension}") }
+        };
+        match tma_host::ask_name(&stem, &extension).await {
+            Answer::Save(name) => {
+                with_store(|s| s.waiting.push_back(Save { ticket, bytes, new_name: Some(full(&name)) }));
+                send_next();
+            }
+            // Neither put the changes in TMA Cloud, so the document stays unsaved.
+            Answer::Download => {
+                download_copy(&full(&stem), &bytes);
+                settle(ticket, Picked::Cancelled);
+            }
+            Answer::Cancel => settle(ticket, Picked::Cancelled),
+        }
+    });
+}
+
+fn settle(ticket: u64, picked: Picked) {
+    with_store(|s| {
+        answer(&s.answers, ticket, picked);
+        (s.wake)();
+    });
+}
+
+fn download_copy(name: &str, bytes: &[u8]) {
+    if let Err(e) = page::save_to_computer(name, bytes) {
+        log::error!("couldn't download the copy: {e:?}");
+    }
+}
+
+/// Renames the file in TMA Cloud after the editor renamed its document; `undo` gets the old name back
+/// when that failed.
+pub fn rename(name: String, undo: impl FnOnce(String) + 'static) {
+    // At once, so a save meanwhile still knows its file.
+    let Some((id, old)) = with_store(|s| (s.access.id.clone(), std::mem::replace(&mut s.access.name, name.clone())))
+    else {
+        return;
+    };
+    wasm_bindgen_futures::spawn_local(async move {
+        let result = tma_host::rename(&id, &name).await;
+        let named = result.as_ref().unwrap_or(&old);
+        with_store(|s| {
+            if s.access.id == id {
+                s.access.name.clone_from(named);
+                page::set_document(&id, named);
+            }
+        });
+        if let Err(e) = &result {
+            page::notice(Tone::Problem, &format!("Not renamed. {}", sentence(e)), None);
+            undo(old);
+        }
+    });
+}
+
+/// TMA Cloud's own messages end without a full stop.
+fn sentence(error: &Error) -> String {
+    format!("{}.", error.message.trim_end_matches('.'))
 }
 
 fn refused(name: &str, error: &Error, bytes: Vec<u8>) {
     let name = name.to_owned();
-    let download = Rc::new(move || {
-        if let Err(e) = page::save_to_computer(&name, &bytes) {
-            log::error!("couldn't download the copy: {e:?}");
-        }
-    });
-    // TMA Cloud's own messages end without a full stop.
-    let text = format!("Not saved. {}. Your changes are still open here.", error.message.trim_end_matches('.'));
+    let download = Rc::new(move || download_copy(&name, &bytes));
+    let text = format!("Not saved. {} Your changes are still open here.", sentence(error));
     page::notice(Tone::Problem, &text, Some(("Download my copy", download)));
 }
 
@@ -148,22 +239,25 @@ impl Files for CloudFiles {
             page::notice(Tone::Info, "This document isn't in TMA Cloud, so it was downloaded to your computer.", None);
             return self.browser.save(request, bytes);
         }
+        let Some(access) = open_file() else { return self.browser.save(request, bytes) };
+        let name = request.file_name.clone().unwrap_or_else(|| access.name.clone());
+        let ticket = self.ticket();
         if request.save_as {
-            // Taking it as saved would leave the document in TMA Cloud behind without a word.
-            let ticket = self.ticket();
-            answer(
-                &self.answers,
-                ticket.0,
-                Picked::Failed("Save As isn't available here. Use Save, or export a copy.".into()),
-            );
+            if access.may_create && word_check::is_word(&name) {
+                save_as(ticket.0, bytes, &name);
+            } else {
+                page::notice(Tone::Info, "A copy was downloaded. The document in TMA Cloud was not changed.", None);
+                download_copy(&name, &bytes);
+                answer(&self.answers, ticket.0, Picked::Cancelled);
+            }
             return ticket;
         }
-        if request.file_name.as_deref() != Some(self.name.as_str()) {
+        if name != access.name {
             page::notice(Tone::Info, "A copy was downloaded. The document in TMA Cloud was not changed.", None);
+            self.browser.forget(ticket);
             return self.browser.save(request, bytes);
         }
-        let ticket = self.ticket();
-        with_store(|s| s.waiting.push_back(Save { ticket: ticket.0, bytes }));
+        with_store(|s| s.waiting.push_back(Save { ticket: ticket.0, bytes, new_name: None }));
         send_next();
         ticket
     }

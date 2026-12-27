@@ -2,8 +2,10 @@
 //! signs each request and no key or token passes through here.
 
 mod api;
+mod ask;
 mod http;
 pub mod page;
 
-pub use api::{Access, download, fetch_file, lock, open, replace, unlock_on_leave};
+pub use api::{Access, create, download, fetch_file, lock, open, rename, replace, unlock_on_leave};
+pub use ask::{Answer, ask_name};
 pub use http::Error;

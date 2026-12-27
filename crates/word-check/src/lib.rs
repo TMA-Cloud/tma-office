@@ -49,6 +49,11 @@ fn flavor(name: &str) -> Option<wordcraft_docx::Flavor> {
     }
 }
 
+/// Whether the editor can write a file of this name.
+pub fn is_word(name: &str) -> bool {
+    flavor(name).is_some()
+}
+
 /// Ok when a trial save keeps everything this check knows how to look for.
 pub fn safe_to_edit(name: &str, bytes: &[u8]) -> Result<(), Unsafe> {
     let flavor = flavor(name).ok_or_else(|| Unsafe::Unreadable("not a .docx, .docm, .dotx or .dotm file".into()))?;

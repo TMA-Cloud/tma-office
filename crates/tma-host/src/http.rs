@@ -28,6 +28,7 @@ pub(crate) enum Body<'a> {
     /// Sent even while the page closes.
     LastWords,
     Form(&'a web_sys::FormData),
+    Json(&'a str),
 }
 
 pub(crate) async fn send(method: &str, path: &str, body: Body<'_>) -> Result<Response, Error> {
@@ -43,6 +44,10 @@ pub(crate) async fn send(method: &str, path: &str, body: Body<'_>) -> Result<Res
             let _ = js_sys::Reflect::set(&init, &"keepalive".into(), &JsValue::TRUE);
         }
         Body::Form(form) => init.set_body(form),
+        Body::Json(text) => {
+            let _ = headers.set("Content-Type", "application/json");
+            init.set_body(&text.into());
+        }
     }
     let window = web_sys::window().ok_or_else(|| Error::local("There is no page."))?;
     let answer = JsFuture::from(window.fetch_with_str_and_init(path, &init))

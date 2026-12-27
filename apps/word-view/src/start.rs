@@ -16,7 +16,7 @@ pub async fn run() {
 
 async fn show(id: &str) -> Result<(), Error> {
     let access = tma_host::open(id).await?;
-    page::set_title(&access.name);
+    page::set_document(&access.id, &access.name);
     let reason = page::take_reason(id);
     fill_bar(&access, reason.as_deref());
     let bytes = tma_host::download(id).await?;

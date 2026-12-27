@@ -19,9 +19,14 @@ pub fn file_id() -> Option<String> {
     web_sys::UrlSearchParams::new_with_str(&query).ok()?.get("file").filter(|id| !id.is_empty())
 }
 
-pub fn set_title(name: &str) {
+/// Names the tab after the document, and the address, so a reload opens the same one.
+pub fn set_document(id: &str, name: &str) {
     if let Some(document) = document() {
         document.set_title(&format!("{name} - TMA Cloud"));
+    }
+    let id: String = js_sys::encode_uri_component(id).into();
+    if let Some(history) = web_sys::window().and_then(|w| w.history().ok()) {
+        let _ = history.replace_state_with_url(&JsValue::NULL, "", Some(&format!("?file={id}")));
     }
 }
 

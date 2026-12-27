@@ -3,6 +3,8 @@
 use tma_host::page::{self, Tone};
 use tma_host::{Access, Error};
 
+use crate::files;
+
 /// TMA Cloud drops a lock after two minutes without a renewal.
 const RENEW_LOCK_MS: i32 = 40_000;
 
@@ -10,8 +12,8 @@ pub async fn run() {
     let Some(id) = page::file_id() else { return page::fail("No document was named.") };
     match prepare(&id).await {
         Ok(Ready::Edit(access, bytes, fonts)) => {
-            page::set_title(&access.name);
-            keep_lock(&access.id);
+            page::set_document(&access.id, &access.name);
+            keep_lock();
             if let Err(e) = crate::editor::start(access, bytes, fonts).await {
                 tma_host::unlock_on_leave(&id);
                 page::fail(&format!("The editor couldn't start. It needs a browser with WebGPU or WebGL2. ({e})"));
@@ -56,13 +58,12 @@ async fn prepare(id: &str) -> Result<Ready, Error> {
     }
 }
 
-/// Holds the lock while the page is open and says so when it is lost.
-fn keep_lock(id: &str) {
-    let renewed = id.to_owned();
-    page::every(RENEW_LOCK_MS, move || {
-        let id = renewed.clone();
+/// Holds the open file's lock while the page is open and says so when it is lost.
+fn keep_lock() {
+    page::every(RENEW_LOCK_MS, || {
+        let Some(open) = files::open_file() else { return };
         wasm_bindgen_futures::spawn_local(async move {
-            if let Ok(Some(holder)) = tma_host::lock(&id).await {
+            if let Ok(Some(holder)) = tma_host::lock(&open.id).await {
                 page::notice(
                     Tone::Problem,
                     &format!("{holder} is now editing this document, so your changes can't be saved over theirs."),
@@ -71,6 +72,9 @@ fn keep_lock(id: &str) {
             }
         });
     });
-    let left = id.to_owned();
-    page::on_window("pagehide", move |_| tma_host::unlock_on_leave(&left));
+    page::on_window("pagehide", |_| {
+        if let Some(open) = files::open_file() {
+            tma_host::unlock_on_leave(&open.id);
+        }
+    });
 }
