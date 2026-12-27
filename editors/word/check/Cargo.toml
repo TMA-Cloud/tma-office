@@ -11,8 +11,7 @@ workspace = true
 
 [dependencies]
 wordcraft-docx = { workspace = true }
-quick-xml = "0.41"
-zip = { version = "9", default-features = false, features = ["deflate"] }
+office-package = { workspace = true }
 
 [dev-dependencies]
 wordcraft-doc = { workspace = true }
