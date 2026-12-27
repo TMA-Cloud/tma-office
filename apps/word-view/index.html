@@ -20,9 +20,24 @@
         <button type="button" id="level" aria-label="Fit the page width">100%</button>
         <button type="button" id="in" aria-label="Zoom in">+</button>
       </div>
+      <button type="button" id="find" aria-label="Find in the document" title="Find (Ctrl+F)">Find</button>
       <a class="button" id="download" hidden>Download</a>
       <a class="button main" id="edit" hidden>Edit</a>
     </header>
+    <div id="search" role="search" hidden>
+      <input
+        id="words"
+        type="search"
+        aria-label="Find in the document"
+        placeholder="Find in the document"
+        autocomplete="off"
+        enterkeyhint="search"
+      />
+      <span id="count" role="status"></span>
+      <button type="button" id="before" aria-label="Previous match">↑</button>
+      <button type="button" id="after" aria-label="Next match">↓</button>
+      <button type="button" id="close" aria-label="Close the search">✕</button>
+    </div>
     <main id="pages" tabindex="0" aria-label="Document"></main>
     <div id="status" role="status">Opening the document…</div>
   </body>

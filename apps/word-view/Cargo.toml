@@ -25,5 +25,5 @@ wasm-bindgen = { workspace = true }
 wasm-bindgen-futures = { workspace = true }
 web-sys = { workspace = true, features = [
   "CanvasRenderingContext2d", "ClipboardEvent", "DataTransfer", "DocumentFragment", "DomTokenList", "Document", "DomRect", "Element", "HtmlCanvasElement", "HtmlElement", "HtmlButtonElement", "ImageData", "IntersectionObserver",
-  "IntersectionObserverEntry", "IntersectionObserverInit", "KeyboardEvent", "NodeList", "Range", "Selection", "TextMetrics", "Window",
+  "IntersectionObserverEntry", "IntersectionObserverInit", "HtmlCollection", "HtmlInputElement", "KeyboardEvent", "NodeList", "Range", "Selection", "TextMetrics", "Window",
 ] }

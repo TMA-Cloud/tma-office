@@ -45,6 +45,36 @@ h1 {
   min-width: 56px;
   font-variant-numeric: tabular-nums;
 }
+#search {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--separator);
+}
+#search input {
+  flex: 0 1 320px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--separator);
+  border-radius: 999px;
+  background: var(--canvas);
+  color: var(--label);
+  font: inherit;
+}
+#search button {
+  min-width: 32px;
+  padding: 0 8px;
+}
+#count {
+  min-width: 72px;
+  font-size: 13px;
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+}
 [hidden] {
   display: none !important;
 }
@@ -71,6 +101,20 @@ main {
   display: none;
 }
 /* Points from the page's corner become pixels through --pt, so a zoom moves no text by hand. */
+.marks b {
+  position: absolute;
+  left: calc(var(--x) * var(--pt));
+  top: calc(var(--y) * var(--pt));
+  width: calc(var(--w) * var(--pt));
+  height: calc(var(--h) * var(--pt));
+  background: #ffe680;
+  /* Over the drawing, yet the words keep their full contrast. */
+  mix-blend-mode: multiply;
+}
+.marks .now {
+  background: #ffb84d;
+  outline: 2px solid #b35900;
+}
 .text p {
   margin: 0;
 }

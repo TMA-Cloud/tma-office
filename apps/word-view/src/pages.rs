@@ -12,6 +12,7 @@ use web_sys::{
 use wordcraft_doc::Document;
 use wordcraft_layout::DocLayout;
 
+use crate::search::Search;
 use crate::start::element;
 use crate::text::{self, Ruler};
 
@@ -48,8 +49,10 @@ impl Viewer {
             frame.set_attribute("role", "group")?;
             frame.set_attribute("aria-label", &format!("Page {} of {total}", i + 1))?;
             frame.set_attribute("data-page", &i.to_string())?;
-            // The drawing, then the text over it.
-            frame.set_inner_html("<div></div><div class=\"text\"></div>");
+            // The drawing, what the search found on it, then the text over both.
+            frame.set_inner_html(
+                "<div></div><div class=\"marks\" aria-hidden=\"true\"></div><div class=\"text\"></div>",
+            );
             scroller.append_child(&frame)?;
             frames.push(frame.unchecked_into());
         }
@@ -61,7 +64,40 @@ impl Viewer {
         viewer.say_place();
         text::copy_paragraphs(&viewer.scroller);
         viewer.add_text(Rc::new(Ruler::new()?), 0);
+        Search::start(viewer);
         Ok(())
+    }
+
+    pub fn document(&self) -> (&Document, &DocLayout) {
+        (&self.doc, &self.layout)
+    }
+
+    pub fn count(&self) -> usize {
+        self.frames.len()
+    }
+
+    pub fn focus(&self) {
+        let _ = self.scroller.focus();
+    }
+
+    /// Puts the search's marks, as HTML for each page, in place of the last ones.
+    pub fn mark(&self, pages: &[String]) {
+        for (frame, html) in self.frames.iter().zip(pages) {
+            if let Some(marks) = frame.children().item(1).filter(|m| !html.is_empty() || m.child_element_count() > 0) {
+                marks.set_inner_html(html);
+            }
+        }
+    }
+
+    /// Shows a place `y` points down a page, unless it is on the screen already.
+    pub fn scroll_to(&self, page: usize, y: f32) {
+        let Some(frame) = self.frames.get(page) else { return };
+        let top =
+            f64::from(frame.offset_top() - self.scroller.offset_top()) + f64::from(y) * PX_PER_PT * self.zoom.get();
+        let (seen, height) = (f64::from(self.scroller.scroll_top()), f64::from(self.scroller.client_height()));
+        if top < seen + 16.0 || top > seen + height - 48.0 {
+            self.scroller.set_scroll_top((top - height / 3.0) as i32);
+        }
     }
 
     /// Lays the text over a few pages at a time, so a long document doesn't hold up the page.
@@ -189,14 +225,19 @@ impl Viewer {
                 viewer.fit_width();
             }
         });
-        let _ = self.scroller.focus();
+        self.focus();
     }
 
-    /// The page across the middle of the screen, as "2 of 5".
-    fn say_place(&self) {
+    /// The page across the middle of the screen.
+    pub fn page_in_view(&self) -> usize {
         let middle = self.scroller.scroll_top() + self.scroller.client_height() / 2;
         let top = self.scroller.offset_top();
-        let i = self.frames.iter().rposition(|f| f.offset_top() - top <= middle).unwrap_or(0);
+        self.frames.iter().rposition(|f| f.offset_top() - top <= middle).unwrap_or(0)
+    }
+
+    /// Says that page as "2 of 5".
+    fn say_place(&self) {
+        let i = self.page_in_view();
         if let Some(place) = element("place") {
             place.set_text_content(Some(&format!("{} of {}", i + 1, self.frames.len())));
         }
