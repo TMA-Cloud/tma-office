@@ -9,10 +9,10 @@ const RENEW_LOCK_MS: i32 = 40_000;
 pub async fn run() {
     let Some(id) = page::file_id() else { return page::fail("No document was named.") };
     match prepare(&id).await {
-        Ok(Ready::Edit(access, bytes)) => {
+        Ok(Ready::Edit(access, bytes, fonts)) => {
             page::set_title(&access.name);
             keep_lock(&access.id);
-            if let Err(e) = crate::editor::start(access, bytes).await {
+            if let Err(e) = crate::editor::start(access, bytes, fonts).await {
                 tma_host::unlock_on_leave(&id);
                 page::fail(&format!("The editor couldn't start. It needs a browser with WebGPU or WebGL2. ({e})"));
             }
@@ -23,7 +23,7 @@ pub async fn run() {
 }
 
 enum Ready {
-    Edit(Access, Vec<u8>),
+    Edit(Access, Vec<u8>, Vec<(&'static str, Vec<u8>)>),
     ViewOnly(String),
 }
 
@@ -44,8 +44,10 @@ async fn prepare(id: &str) -> Result<Ready, Error> {
     };
     match checked {
         Ok(bytes) => {
-            word_fonts::load_for(&word_check::letters(&bytes)).await;
-            Ok(Ready::Edit(access, bytes))
+            let mut letters = word_check::letters(&bytes);
+            letters.extend(access.name.chars());
+            let fonts = word_fonts::load_for(&letters).await;
+            Ok(Ready::Edit(access, bytes, fonts))
         }
         Err(instead) => {
             tma_host::unlock_on_leave(id);

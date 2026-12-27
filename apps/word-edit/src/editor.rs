@@ -6,7 +6,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use craft::font_manager::{Catalog, Source};
 use craft::host::{Host, Wake};
 use craft::platform::appearance::SystemReader;
 use craft::platform::browser_files::BrowserFiles;
@@ -24,11 +23,12 @@ use wordcraft_ui_egui::prefs::Prefs;
 use wordcraft_ui_egui::{Services, WordApp};
 
 use crate::files::{self, CloudFiles};
+use crate::fonts::{self, Fonts};
 
 /// Largest stored settings value read back.
 const MAX_SETTINGS: usize = 4 << 20;
 
-pub async fn start(access: Access, bytes: Vec<u8>) -> Result<(), String> {
+pub async fn start(access: Access, bytes: Vec<u8>, fonts: Vec<(&'static str, Vec<u8>)>) -> Result<(), String> {
     let canvas = page::document()
         .and_then(|d| d.get_element_by_id("editor"))
         .and_then(|e| e.dyn_into::<web_sys::HtmlCanvasElement>().ok())
@@ -39,24 +39,16 @@ pub async fn start(access: Access, bytes: Vec<u8>) -> Result<(), String> {
         .start(
             canvas,
             eframe::WebOptions::default(),
-            Box::new(move |cc| Ok(Box::new(build(&cc.egui_ctx, access, bytes, dirty)))),
+            Box::new(move |cc| {
+                let shell = build(&cc.egui_ctx, access, bytes, dirty);
+                fonts::show_in_interface(&cc.egui_ctx, fonts);
+                Ok(Box::new(shell))
+            }),
         )
         .await
         .map_err(|e| format!("{e:?}"))?;
     page::ready();
     Ok(())
-}
-
-/// Fills the font list with the built-in fonts. WordCraft fills it on a thread, which a browser page
-/// can't start, so its list would say "Loading fonts" for good.
-fn list_fonts() {
-    let catalog = Catalog::global();
-    for font in wordcraft_fonts::bundled() {
-        if let Err(e) = catalog.add_static(font, Source::Bundled) {
-            log::warn!("a built-in font isn't listed: {e}");
-        }
-    }
-    catalog.rescan();
 }
 
 fn build(ctx: &egui::Context, access: Access, bytes: Vec<u8>, dirty: Rc<Cell<bool>>) -> Shell {
@@ -84,7 +76,7 @@ fn build(ctx: &egui::Context, access: Access, bytes: Vec<u8>, dirty: Rc<Cell<boo
         log::error!("the editor's interface didn't install: {e:?}");
     }
 
-    list_fonts();
+    fonts::list_built_in();
     let (author, name) = (access.author.clone(), access.name.clone());
     let file = DroppedFile { path: None, name: access.name.clone(), bytes: Some(Arc::from(bytes)), handle: None };
     let cloud = CloudFiles::new(Arc::new(BrowserFiles::new(waker(ctx))), access, waker(ctx));
@@ -109,7 +101,7 @@ fn build(ctx: &egui::Context, access: Access, bytes: Vec<u8>, dirty: Rc<Cell<boo
     app.autosave = false;
     app.session.author = author;
     sender.dropped(vec![file]);
-    Shell { app, settings, name, ours: None }
+    Shell { app, settings, name, ours: None, fonts: Fonts::default() }
 }
 
 /// A wake that asks for a frame; callable from any task.
@@ -143,6 +135,7 @@ struct Shell {
     /// The TMA Cloud document's name, and its id in the editor once it is open.
     name: String,
     ours: Option<u64>,
+    fonts: Fonts,
 }
 
 impl Shell {
@@ -159,6 +152,9 @@ impl Shell {
 impl eframe::App for Shell {
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.follow_document();
+        if self.fonts.take_added() {
+            self.app.session.relayout();
+        }
         self.app.logic(ctx);
         // Written at once: a closed tab runs no exit code.
         self.settings.lock().tick(web_time::Instant::now());
@@ -167,6 +163,7 @@ impl eframe::App for Shell {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         // A document dropped here would take the place of the open one, under its name.
         raw.dropped_files.clear();
+        self.fonts.follow(ctx, &raw.events);
         embed::before_input(ctx, |out| self.app.frame_input(out));
     }
 
