@@ -1,0 +1,23 @@
+# AI agent local state
+.claude/
+.kiro/
+.codex/
+.cursor/
+CLAUDE.local.md
+
+# Build output, with the pages and the downloaded fonts and dictionaries
+/target/
+/dist/
+
+# Secrets have no place here
+.env
+.env.*
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini

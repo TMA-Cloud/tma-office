@@ -1,0 +1,4 @@
+# Rust is formatted by rustfmt; build output is not ours.
+target/
+dist/
+Cargo.lock
