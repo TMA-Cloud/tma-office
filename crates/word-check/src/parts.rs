@@ -54,9 +54,9 @@ pub struct Contents {
 impl Contents {
     pub fn read(bytes: &[u8]) -> Result<Self, String> {
         let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| e.to_string())?;
-        let names: Vec<String> = zip.file_names().map(str::to_owned).collect();
+        let names: Result<Vec<String>, _> = zip.file_names().map(|name| name.map(|n| n.into_owned())).collect();
         let mut parts = BTreeMap::new();
-        for name in names {
+        for name in names.map_err(|e| e.to_string())? {
             let file = zip.by_name(&name).map_err(|e| e.to_string())?;
             let mut data = Vec::new();
             file.take(MAX_PART + 1).read_to_end(&mut data).map_err(|e| e.to_string())?;
