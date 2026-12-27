@@ -17,6 +17,11 @@ impl Error {
         Self { status: None, message: message.into() }
     }
 
+    /// Whether the same request may work later: no answer came, or the server is busy or starting.
+    pub fn may_pass(&self) -> bool {
+        self.status.is_none_or(|status| status == 429 || status >= 500)
+    }
+
     /// Someone else changed or holds the file.
     pub fn is_conflict(&self) -> bool {
         self.status == Some(409)

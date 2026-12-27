@@ -21,6 +21,7 @@ egui = { workspace = true }
 # `wgpu` draws with WebGPU, or WebGL2 where there is none.
 eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit"] }
 log = { workspace = true }
+serde_json = { workspace = true }
 wasm-bindgen = { workspace = true }
 wasm-bindgen-futures = { workspace = true }
 web-sys = { workspace = true, features = ["BeforeUnloadEvent", "Document", "Element", "HtmlCanvasElement", "Window"] }

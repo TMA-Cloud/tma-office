@@ -12,6 +12,8 @@ use craft::platform::browser_files::BrowserFiles;
 use tma_host::page::{self, Tone};
 use tma_host::{Access, Answer, Error};
 
+use crate::autosave::Outcome;
+
 type Answers = Arc<Mutex<HashMap<u64, Picked>>>;
 
 struct Save {
@@ -19,6 +21,8 @@ struct Save {
     bytes: Vec<u8>,
     /// The name of the new file to make; `None` replaces the open one.
     new_name: Option<String>,
+    /// Nobody asked for it, so only trouble is worth a notice.
+    by_itself: bool,
 }
 
 /// Saves go one at a time: each names the version the one before it made.
@@ -28,6 +32,12 @@ struct Store {
     sending: bool,
     /// Whether the document in front is the one opened from TMA Cloud, not one started beside it.
     in_front: bool,
+    /// Whether the save being made is one nobody asked for.
+    by_itself: bool,
+    /// How the last save ended and how many milliseconds checking it took, until the editor reads it.
+    ended: Option<(Outcome, f64)>,
+    /// Whether the person was told that TMA Cloud can't be reached.
+    told: bool,
     answers: Answers,
     wake: Box<dyn Fn()>,
 }
@@ -56,6 +66,19 @@ pub fn set_in_front(ours: bool) {
     with_store(|s| s.in_front = ours);
 }
 
+/// Runs `save` as one nobody asked for.
+pub fn by_itself<T>(save: impl FnOnce() -> T) -> T {
+    with_store(|s| s.by_itself = true);
+    let done = save();
+    with_store(|s| s.by_itself = false);
+    done
+}
+
+/// How the last save ended, once.
+pub fn take_ended() -> Option<(Outcome, f64)> {
+    with_store(|s| s.ended.take()).flatten()
+}
+
 pub struct CloudFiles {
     browser: Arc<BrowserFiles>,
     answers: Answers,
@@ -70,6 +93,9 @@ impl CloudFiles {
                 waiting: VecDeque::new(),
                 sending: false,
                 in_front: false,
+                by_itself: false,
+                ended: None,
+                told: false,
                 answers: answers.clone(),
                 wake: Box::new(wake),
             });
@@ -102,9 +128,24 @@ fn send_next() {
     .flatten();
     let Some((access, save)) = next else { return };
     wasm_bindgen_futures::spawn_local(async move {
-        let result = store(&access, &save).await;
-        with_store(|s| {
+        let started = web_time::Instant::now();
+        let checked = word_check::opens_again(&save.bytes);
+        let took = started.elapsed().as_secs_f64() * 1000.0;
+        let result = match checked {
+            Ok(()) => store(&access, &save).await,
+            Err(e) => Err(Error {
+                status: Some(422),
+                message: format!("The saved file was damaged, so it was not sent. ({e})"),
+            }),
+        };
+        let outcome = match &result {
+            Ok(_) => Outcome::Saved,
+            Err(e) if e.may_pass() => Outcome::Unreachable,
+            Err(_) => Outcome::Refused,
+        };
+        let told = with_store(|s| {
             s.sending = false;
+            s.ended = Some((outcome, took));
             let picked = match &result {
                 Ok(stored) => {
                     if stored.id == s.access.id {
@@ -119,10 +160,13 @@ fn send_next() {
             };
             answer(&s.answers, save.ticket, picked);
             (s.wake)();
+            std::mem::replace(&mut s.told, outcome != Outcome::Saved)
         });
         match result {
             Ok(stored) if stored.id != access.id => went_on(&access, &stored),
+            Ok(_) if save.by_itself && told != Some(true) => {}
             Ok(_) => page::notice(Tone::Info, "Saved to TMA Cloud", None),
+            Err(_) if save.by_itself && outcome == Outcome::Unreachable && told == Some(true) => {}
             Err(e) => refused(&access.name, &e, save.bytes),
         }
         send_next();
@@ -130,10 +174,6 @@ fn send_next() {
 }
 
 async fn store(access: &Access, save: &Save) -> Result<Access, Error> {
-    word_check::opens_again(&save.bytes).map_err(|e| Error {
-        status: None,
-        message: format!("The saved file was damaged, so it was not sent. ({e})"),
-    })?;
     match &save.new_name {
         Some(name) => tma_host::create(access, name, &save.bytes).await,
         None => {
@@ -167,7 +207,9 @@ fn save_as(ticket: u64, bytes: Vec<u8>, suggested: &str) {
         };
         match tma_host::ask_name(&stem, &extension).await {
             Answer::Save(name) => {
-                with_store(|s| s.waiting.push_back(Save { ticket, bytes, new_name: Some(full(&name)) }));
+                with_store(|s| {
+                    s.waiting.push_back(Save { ticket, bytes, new_name: Some(full(&name)), by_itself: false })
+                });
                 send_next();
             }
             // Neither put the changes in TMA Cloud, so the document stays unsaved.
@@ -257,7 +299,10 @@ impl Files for CloudFiles {
             self.browser.forget(ticket);
             return self.browser.save(request, bytes);
         }
-        with_store(|s| s.waiting.push_back(Save { ticket: ticket.0, bytes, new_name: None }));
+        with_store(|s| {
+            let save = Save { ticket: ticket.0, bytes, new_name: None, by_itself: s.by_itself };
+            s.waiting.push_back(save);
+        });
         send_next();
         ticket
     }

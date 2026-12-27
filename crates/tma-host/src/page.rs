@@ -77,6 +77,22 @@ pub fn take_reason(id: &str) -> Option<String> {
     Some(reason)
 }
 
+/// A choice kept in this browser.
+pub fn setting(name: &str) -> Option<String> {
+    web_sys::window()?.local_storage().ok()??.get_item(&format!("tma-office.{name}")).ok()?
+}
+
+pub fn set_setting(name: &str, value: &str) {
+    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok()?) {
+        let _ = storage.set_item(&format!("tma-office.{name}"), value);
+    }
+}
+
+/// Whether the tab is not shown, and with it draws nothing.
+pub fn hidden() -> bool {
+    document().is_some_and(|d| d.hidden())
+}
+
 pub fn after(ms: i32, run: impl FnOnce() + 'static) {
     let Some(window) = web_sys::window() else { return };
     let _ =

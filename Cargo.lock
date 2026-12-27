@@ -8304,6 +8304,7 @@ dependencies = [
  "eframe",
  "egui",
  "log",
+ "serde_json",
  "tma-host",
  "wasm-bindgen",
  "wasm-bindgen-futures",

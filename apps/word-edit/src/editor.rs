@@ -14,16 +14,23 @@ use craft::platform::open::{DroppedFile, FileIntake};
 use craft::print::spool::Spool;
 use craft::settings::{LocalStorageFiles, Location, OpenOptions, SettingsStore, SharedSettings};
 use craft::ui::InstallSpec;
+use craft::ui::runtime::inspect;
 use craft::ui::shell::embed;
 use craft::window::system::NoWindows;
+use serde_json::json;
 use tma_host::{Access, page};
 use wasm_bindgen::JsCast as _;
 use wordcraft_engine::Session;
 use wordcraft_ui_egui::prefs::Prefs;
 use wordcraft_ui_egui::{Services, WordApp};
 
+use crate::autosave::{Autosave, Outcome};
 use crate::files::{self, CloudFiles};
 use crate::fonts::{self, Fonts};
+use crate::switch;
+
+/// Where this browser keeps whether AutoSave is off.
+const AUTOSAVE: &str = "autosave";
 
 /// Largest stored settings value read back.
 const MAX_SETTINGS: usize = 4 << 20;
@@ -35,7 +42,8 @@ pub async fn start(access: Access, bytes: Vec<u8>, fonts: Vec<(&'static str, Vec
         .ok_or("the page has no canvas")?;
     let dirty = Rc::new(Cell::new(false));
     ask_before_leaving(dirty.clone());
-    eframe::WebRunner::new()
+    let runner = eframe::WebRunner::new();
+    runner
         .start(
             canvas,
             eframe::WebOptions::default(),
@@ -47,8 +55,22 @@ pub async fn start(access: Access, bytes: Vec<u8>, fonts: Vec<(&'static str, Vec
         )
         .await
         .map_err(|e| format!("{e:?}"))?;
+    save_when_hidden(runner);
     page::ready();
     Ok(())
+}
+
+/// A hidden tab draws no frames, so the save that waits for a pause would never come.
+fn save_when_hidden(runner: eframe::WebRunner) {
+    let Some(document) = page::document() else { return };
+    page::listen(&document, "visibilitychange", move |_| {
+        if page::hidden()
+            && let Some(mut shell) = runner.app_mut::<Shell>()
+            && shell.autosave.on_leaving(shell.unsaved())
+        {
+            shell.save();
+        }
+    });
 }
 
 fn build(ctx: &egui::Context, access: Access, bytes: Vec<u8>, dirty: Rc<Cell<bool>>) -> Shell {
@@ -98,10 +120,21 @@ fn build(ctx: &egui::Context, access: Access, bytes: Vec<u8>, dirty: Rc<Cell<boo
     let mut session = Session::new(wordcraft_engine::doc::Document::new());
     session.system_region = wordcraft_ui_egui::i18n::system_region();
     let mut app = WordApp::new(session, services).with_host(host).with_settings(settings.clone());
+    // WordCraft's own writes to files on the computer.
     app.autosave = false;
+    let autosave = Autosave::new(page::setting(AUTOSAVE).as_deref() != Some("off"));
     app.session.author = author;
     sender.dropped(vec![file]);
-    Shell { app, settings, name, ours: None, old_name: Rc::default(), fonts: Fonts::default() }
+    Shell {
+        app,
+        settings,
+        name,
+        ours: None,
+        old_name: Rc::default(),
+        autosave,
+        started: web_time::Instant::now(),
+        fonts: Fonts::default(),
+    }
 }
 
 /// A wake that asks for a frame; callable from any task.
@@ -137,6 +170,8 @@ struct Shell {
     ours: Option<u64>,
     /// The name to go back to after TMA Cloud refused a new one.
     old_name: Rc<Cell<Option<String>>>,
+    autosave: Autosave,
+    started: web_time::Instant,
     fonts: Fonts,
 }
 
@@ -170,13 +205,64 @@ impl Shell {
     }
 }
 
+impl Shell {
+    fn now(&self) -> f64 {
+        self.started.elapsed().as_secs_f64() * 1000.0
+    }
+
+    /// Whether TMA Cloud lacks changes of its document, with no save of them under way.
+    fn unsaved(&self) -> bool {
+        let session = &self.app.session;
+        self.ours == Some(session.document_id()) && session.dirty && !files::saving()
+    }
+
+    fn save(&mut self) {
+        let before = self.now();
+        let saved = files::by_itself(|| self.app.run("file.save", json!({})));
+        let after = self.now();
+        self.autosave.started(after, after - before);
+        if let Err(e) = saved {
+            // The editor says why in its status bar.
+            log::warn!("not saved: {e}");
+            self.autosave.ended(Outcome::Refused, 0.0);
+        }
+    }
+
+    fn save_when_due(&mut self, ctx: &egui::Context) {
+        if let Some((outcome, took)) = files::take_ended() {
+            self.autosave.ended(outcome, took);
+        }
+        match self.autosave.due_in(self.now(), self.unsaved()) {
+            Some(0.0) => self.save(),
+            Some(wait) => ctx.request_repaint_after(Duration::from_secs_f64(wait / 1000.0)),
+            None => {}
+        }
+    }
+}
+
+/// Whether an event may change the document; a composed letter is one until it is finished.
+fn edits(event: &egui::Event) -> bool {
+    !matches!(
+        event,
+        egui::Event::PointerMoved(_)
+            | egui::Event::MouseMoved(_)
+            | egui::Event::PointerGone
+            | egui::Event::MouseWheel { .. }
+    )
+}
+
 impl eframe::App for Shell {
+    fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
+        Some(self)
+    }
+
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.follow_document(ctx);
         if self.fonts.take_added() {
             self.app.session.relayout();
         }
         self.app.logic(ctx);
+        self.save_when_due(ctx);
         // Written at once: a closed tab runs no exit code.
         self.settings.lock().tick(web_time::Instant::now());
     }
@@ -184,6 +270,9 @@ impl eframe::App for Shell {
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         // A document dropped here would take the place of the open one, under its name.
         raw.dropped_files.clear();
+        if raw.events.iter().any(edits) {
+            self.autosave.input(self.now());
+        }
         self.fonts.follow(ctx, &raw.events);
         embed::before_input(ctx, |out| self.app.frame_input(out));
     }
@@ -191,7 +280,11 @@ impl eframe::App for Shell {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.follow_document(&ctx);
-        self.app.ui(ui);
+        let ((), drawn) = inspect::record(ui, egui::Id::unique("tma-editor"), |ui| self.app.ui(ui));
+        if switch::show(ui, drawn.as_ref(), self.autosave.on) {
+            self.autosave.on = !self.autosave.on;
+            page::set_setting(AUTOSAVE, if self.autosave.on { "on" } else { "off" });
+        }
         self.follow_document(&ctx);
     }
 }
