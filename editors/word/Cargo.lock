@@ -2780,6 +2780,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "editor-shell"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "egui",
+ "log",
+ "tma-host",
+ "wasm-bindgen",
+ "web-sys",
+ "web-time",
+]
+
+[[package]]
 name = "eframe"
 version = "0.37.0"
 source = "git+https://github.com/storytold/egui.git?rev=dab3e05b3ee4636814834c5d846e12ebcf133dc6#dab3e05b3ee4636814834c5d846e12ebcf133dc6"
@@ -5266,6 +5279,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "office-package"
+version = "0.1.0"
+dependencies = [
+ "quick-xml 0.41.0",
+ "zip",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6892,6 +6913,7 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+ "web-time",
 ]
 
 [[package]]
@@ -8018,10 +8040,9 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 name = "word-check"
 version = "0.1.0"
 dependencies = [
- "quick-xml 0.41.0",
+ "office-package",
  "wordcraft-doc",
  "wordcraft-docx",
- "zip",
 ]
 
 [[package]]
@@ -8029,14 +8050,13 @@ name = "word-edit"
 version = "0.1.0"
 dependencies = [
  "craft",
+ "editor-shell",
  "eframe",
  "egui",
  "log",
  "serde_json",
  "tma-host",
- "wasm-bindgen",
  "wasm-bindgen-futures",
- "web-sys",
  "web-time",
  "word-check",
  "word-fonts",

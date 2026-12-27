@@ -3,9 +3,13 @@
 
 mod api;
 mod ask;
+pub mod autosave;
 mod http;
 pub mod page;
+mod start;
+pub mod store;
 
-pub use api::{Access, create, download, fetch_file, lock, open, rename, replace, unlock_on_leave};
-pub use ask::{Answer, ask_name};
+pub use api::{Access, download, fetch_file, open, unlock_on_leave};
+use ask::{Answer, ask_name};
 pub use http::Error;
+pub use start::{Start, keep_lock, open_to_edit};

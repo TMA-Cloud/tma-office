@@ -1,20 +1,32 @@
-//! The editor's file service. A save of the open document goes to TMA Cloud, and the editor hears
-//! "saved" only once TMA Cloud has it: until then the document counts as unsaved.
+//! The document open from TMA Cloud. A save goes there, and the editor hears "saved" only once TMA
+//! Cloud has it: until then the document counts as unsaved.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
-use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::{Arc, Mutex, PoisonError};
-
-use craft::host::{FileError, Files, PendingPick, PickId, PickRequest, Picked, WriteIntent};
-use craft::platform::browser_files::BrowserFiles;
-use tma_host::page::{self, Tone};
-use tma_host::{Access, Answer, Error};
 
 use crate::autosave::Outcome;
+use crate::page::{self, Tone};
+use crate::{Access, Answer, Error, api, ask_name};
 
-type Answers = Arc<Mutex<HashMap<u64, Picked>>>;
+/// What a page knows about its kind of file.
+#[derive(Clone, Copy)]
+pub struct Format {
+    /// Whether the editor can write a file of this name.
+    pub can_write: fn(&str) -> bool,
+    /// Whether freshly saved bytes open again, asked before they replace the stored file.
+    pub opens_again: fn(&str, &[u8]) -> Result<(), String>,
+}
+
+/// What became of a save, told once to the ticket it was given.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reply {
+    /// TMA Cloud has it, under this name.
+    Saved(String),
+    Failed(String),
+    /// The changes are not in TMA Cloud, by the person's own choice.
+    Cancelled,
+}
 
 struct Save {
     ticket: u64,
@@ -28,6 +40,9 @@ struct Save {
 /// Saves go one at a time: each names the version the one before it made.
 struct Store {
     access: Access,
+    format: Format,
+    /// Why the document may only be read; a save makes a new file then.
+    view_only: Option<String>,
     waiting: VecDeque<Save>,
     sending: bool,
     /// Whether the document in front is the one opened from TMA Cloud, not one started beside it.
@@ -42,17 +57,39 @@ struct Store {
     save_as: bool,
     /// Whether the lost lock was reported: it is asked for every few seconds.
     lost: bool,
-    answers: Answers,
-    wake: Box<dyn Fn()>,
+    replies: HashMap<u64, Reply>,
+    wake: Rc<dyn Fn()>,
 }
 
 thread_local! {
-    /// `Files` must be `Send`, which page handles aren't; the browser runs all of this on one thread.
+    /// The editors want their file service to be `Send`, which page handles aren't; the browser runs all
+    /// of this on one thread.
     static STORE: RefCell<Option<Store>> = const { RefCell::new(None) };
 }
 
 fn with_store<T>(run: impl FnOnce(&mut Store) -> T) -> Option<T> {
     STORE.with(|s| s.borrow_mut().as_mut().map(run))
+}
+
+/// Takes charge of the document; `wake` has the editor look for news.
+pub fn begin(access: Access, format: Format, view_only: Option<String>, wake: impl Fn() + 'static) {
+    STORE.with(|s| {
+        *s.borrow_mut() = Some(Store {
+            access,
+            format,
+            view_only,
+            waiting: VecDeque::new(),
+            sending: false,
+            in_front: false,
+            by_itself: false,
+            ended: None,
+            told: false,
+            save_as: false,
+            lost: false,
+            replies: HashMap::new(),
+            wake: Rc::new(wake),
+        });
+    });
 }
 
 /// Whether a save has not been answered yet, so leaving the page must ask first.
@@ -63,6 +100,11 @@ pub fn saving() -> bool {
 /// The TMA Cloud file that is open now: Save As goes on in the new one.
 pub fn open_file() -> Option<Access> {
     with_store(|s| s.access.clone())
+}
+
+/// Why the document may only be read. Save As ends it: the new file is the person's own.
+pub fn view_only() -> Option<String> {
+    with_store(|s| s.view_only.clone()).flatten()
 }
 
 /// Tells the store whether the document in front is the one TMA Cloud has.
@@ -88,8 +130,12 @@ pub fn take_save_as() -> bool {
     with_store(|s| std::mem::take(&mut s.save_as)).unwrap_or(false)
 }
 
+pub fn take_reply(ticket: u64) -> Option<Reply> {
+    with_store(|s| s.replies.remove(&ticket)).flatten()
+}
+
 /// Someone else holds the lock now, so what is typed here can no longer replace the document.
-pub fn lost(why: &str) {
+pub(crate) fn lost(why: &str) {
     let first = with_store(|s| (!std::mem::replace(&mut s.lost, true)).then_some(s.access.may_create)).flatten();
     if let Some(may_create) = first {
         let text = format!("{why} Your changes can't be saved over theirs.");
@@ -99,50 +145,67 @@ pub fn lost(why: &str) {
 
 fn as_a_new_file() -> page::Action {
     let start = || {
-        with_store(|s| {
-            s.save_as = true;
-            (s.wake)();
-        });
+        with_store(|s| s.save_as = true);
+        wake();
     };
     ("Save as a new file", Rc::new(start))
 }
 
-pub struct CloudFiles {
-    browser: Arc<BrowserFiles>,
-    answers: Answers,
+/// Never called with the store borrowed: the editor may ask it something at once.
+fn wake() {
+    if let Some(wake) = with_store(|s| s.wake.clone()) {
+        wake();
+    }
 }
 
-impl CloudFiles {
-    pub fn new(browser: Arc<BrowserFiles>, access: Access, wake: impl Fn() + 'static) -> Self {
-        let answers = Answers::default();
-        STORE.with(|s| {
-            *s.borrow_mut() = Some(Store {
-                access,
-                waiting: VecDeque::new(),
-                sending: false,
-                in_front: false,
-                by_itself: false,
-                ended: None,
-                told: false,
-                save_as: false,
-                lost: false,
-                answers: answers.clone(),
-                wake: Box::new(wake),
+enum Plan {
+    /// It is no save of the open document, so the browser downloads it.
+    Browser(&'static str),
+    Replace,
+    NewFile,
+    Copy(String),
+}
+
+/// Takes a file the editor saves; `Err` gives it back for the browser to download.
+pub fn offer(ticket: u64, name: Option<&str>, bytes: Vec<u8>, save_as: bool) -> Result<(), Vec<u8>> {
+    let plan = with_store(|s| {
+        let name = name.unwrap_or(&s.access.name);
+        // Another document may carry the same name, so the name alone never picks the TMA Cloud file.
+        let plan = if !s.in_front {
+            Plan::Browser("This document isn't in TMA Cloud, so it was downloaded to your computer.")
+        } else if save_as || s.view_only.is_some() {
+            match s.access.may_create && (s.format.can_write)(name) {
+                true => Plan::NewFile,
+                false => Plan::Copy("A copy was downloaded. The document in TMA Cloud was not changed.".into()),
+            }
+        } else if name != s.access.name {
+            Plan::Browser("A copy was downloaded. The document in TMA Cloud was not changed.")
+        } else {
+            Plan::Replace
+        };
+        (plan, name.to_owned())
+    });
+    let Some((plan, name)) = plan else { return Err(bytes) };
+    match plan {
+        Plan::Browser(why) => {
+            page::notice(Tone::Info, why, None);
+            return Err(bytes);
+        }
+        Plan::Replace => {
+            with_store(|s| {
+                let by_itself = s.by_itself;
+                s.waiting.push_back(Save { ticket, bytes, new_name: None, by_itself });
             });
-        });
-        Self { browser, answers }
+            send_next();
+        }
+        Plan::NewFile => save_as_new(ticket, bytes, &name),
+        Plan::Copy(why) => {
+            page::notice(Tone::Info, &why, None);
+            download_copy(&name, &bytes);
+            settle(ticket, Reply::Cancelled);
+        }
     }
-
-    /// A ticket from the browser's own numbering, so the two never clash: a folder pick opens nothing.
-    fn ticket(&self) -> PickId {
-        let id = self.browser.pick(PickRequest::folder("tma-save"));
-        self.browser.forget(id);
-        id
-    }
-}
-
-fn answer(answers: &Answers, ticket: u64, picked: Picked) {
-    answers.lock().unwrap_or_else(PoisonError::into_inner).insert(ticket, picked);
+    Ok(())
 }
 
 /// Sends waiting saves until none is left.
@@ -153,13 +216,13 @@ fn send_next() {
         }
         let save = s.waiting.pop_front()?;
         s.sending = true;
-        Some((s.access.clone(), save))
+        Some((s.access.clone(), s.format, save))
     })
     .flatten();
-    let Some((access, save)) = next else { return };
+    let Some((access, format, save)) = next else { return };
     wasm_bindgen_futures::spawn_local(async move {
         let started = web_time::Instant::now();
-        let checked = word_check::opens_again(&save.bytes);
+        let checked = (format.opens_again)(save.new_name.as_deref().unwrap_or(&access.name), &save.bytes);
         let took = started.elapsed().as_secs_f64() * 1000.0;
         let result = match checked {
             Ok(()) => store(&access, &save).await,
@@ -176,22 +239,23 @@ fn send_next() {
         let told = with_store(|s| {
             s.sending = false;
             s.ended = Some((outcome, took));
-            let picked = match &result {
+            let reply = match &result {
                 Ok(stored) => {
                     if stored.id == s.access.id {
                         // It may have been renamed meanwhile.
                         s.access.version = stored.version;
                     } else {
                         s.access = stored.clone();
+                        s.view_only = None;
                     }
-                    Picked::Saved { path: s.access.name.clone().into(), file_type: None }
+                    Reply::Saved(s.access.name.clone())
                 }
-                Err(e) => Picked::Failed(e.message.clone()),
+                Err(e) => Reply::Failed(e.message.clone()),
             };
-            answer(&s.answers, save.ticket, picked);
-            (s.wake)();
+            s.replies.insert(save.ticket, reply);
             std::mem::replace(&mut s.told, outcome != Outcome::Saved)
         });
+        wake();
         match result {
             Ok(stored) if stored.id != access.id => went_on(&access, &stored),
             Ok(_) if save.by_itself && told != Some(true) => {}
@@ -205,9 +269,9 @@ fn send_next() {
 
 async fn store(access: &Access, save: &Save) -> Result<Access, Error> {
     match &save.new_name {
-        Some(name) => tma_host::create(access, name, &save.bytes).await,
+        Some(name) => api::create(access, name, &save.bytes).await,
         None => {
-            let version = tma_host::replace(&access.id, &access.name, access.version, &save.bytes).await?;
+            let version = api::replace(&access.id, &access.name, access.version, &save.bytes).await?;
             Ok(Access { version, ..access.clone() })
         }
     }
@@ -215,52 +279,50 @@ async fn store(access: &Access, save: &Save) -> Result<Access, Error> {
 
 /// Save As made another file, which is the open one now: others may edit the first again.
 fn went_on(from: &Access, to: &Access) {
-    tma_host::unlock_on_leave(&from.id);
+    api::unlock_on_leave(&from.id);
     with_store(|s| s.lost = false);
     page::set_document(&to.id, &to.name);
     page::notice(Tone::Info, &format!("Saved to TMA Cloud as {}", to.name), None);
     let to = to.clone();
     wasm_bindgen_futures::spawn_local(async move {
-        if let Err(e) = tma_host::lock(&to.id, &to.user).await {
+        if let Err(e) = api::lock(&to.id, &to.user).await {
             log::warn!("the new file isn't locked yet: {}", e.message);
         }
     });
 }
 
 /// Asks what the new file is called, then saves it beside the open one.
-fn save_as(ticket: u64, bytes: Vec<u8>, suggested: &str) {
-    let (stem, extension) = suggested.rsplit_once('.').unwrap_or((suggested, "docx"));
+fn save_as_new(ticket: u64, bytes: Vec<u8>, suggested: &str) {
+    let (stem, extension) = suggested.rsplit_once('.').unwrap_or((suggested, ""));
     let (stem, extension) = (stem.to_owned(), extension.to_owned());
     wasm_bindgen_futures::spawn_local(async move {
         let full = |name: &str| {
             let given = name.rsplit_once('.').is_some_and(|(_, end)| end.eq_ignore_ascii_case(&extension));
             if given { name.to_owned() } else { format!("{name}.{extension}") }
         };
-        match tma_host::ask_name(&stem, &extension).await {
+        match ask_name(&stem, &extension).await {
             Answer::Save(name) => {
                 with_store(|s| {
-                    s.waiting.push_back(Save { ticket, bytes, new_name: Some(full(&name)), by_itself: false })
+                    s.waiting.push_back(Save { ticket, bytes, new_name: Some(full(&name)), by_itself: false });
                 });
                 send_next();
             }
             // Neither put the changes in TMA Cloud, so the document stays unsaved.
             Answer::Download => {
                 download_copy(&full(&stem), &bytes);
-                settle(ticket, Picked::Cancelled);
+                settle(ticket, Reply::Cancelled);
             }
-            Answer::Cancel => settle(ticket, Picked::Cancelled),
+            Answer::Cancel => settle(ticket, Reply::Cancelled),
         }
     });
 }
 
-fn settle(ticket: u64, picked: Picked) {
-    with_store(|s| {
-        answer(&s.answers, ticket, picked);
-        (s.wake)();
-    });
+fn settle(ticket: u64, reply: Reply) {
+    with_store(|s| s.replies.insert(ticket, reply));
+    wake();
 }
 
-fn download_copy(name: &str, bytes: &[u8]) {
+pub fn download_copy(name: &str, bytes: &[u8]) {
     if let Err(e) = page::save_to_computer(name, bytes) {
         log::error!("couldn't download the copy: {e:?}");
     }
@@ -275,7 +337,7 @@ pub fn rename(name: String, undo: impl FnOnce(String) + 'static) {
         return;
     };
     wasm_bindgen_futures::spawn_local(async move {
-        let result = tma_host::rename(&id, &name).await;
+        let result = api::rename(&id, &name).await;
         let named = result.as_ref().unwrap_or(&old);
         with_store(|s| {
             if s.access.id == id {
@@ -304,80 +366,4 @@ fn refused(access: &Access, error: &Error, bytes: Vec<u8>) {
         ("Download my copy", Rc::new(move || download_copy(&name, &bytes)) as Rc<dyn Fn()>)
     };
     page::notice(Tone::Problem, &text, Some(action));
-}
-
-impl Files for CloudFiles {
-    fn save(&self, request: PickRequest, bytes: Vec<u8>) -> PickId {
-        if request.purpose != "document" {
-            return self.browser.save(request, bytes);
-        }
-        // Another document may carry the same name, so the name alone never picks the TMA Cloud file.
-        if with_store(|s| s.in_front) != Some(true) {
-            page::notice(Tone::Info, "This document isn't in TMA Cloud, so it was downloaded to your computer.", None);
-            return self.browser.save(request, bytes);
-        }
-        let Some(access) = open_file() else { return self.browser.save(request, bytes) };
-        let name = request.file_name.clone().unwrap_or_else(|| access.name.clone());
-        let ticket = self.ticket();
-        if request.save_as {
-            if access.may_create && word_check::is_word(&name) {
-                save_as(ticket.0, bytes, &name);
-            } else {
-                page::notice(Tone::Info, "A copy was downloaded. The document in TMA Cloud was not changed.", None);
-                download_copy(&name, &bytes);
-                answer(&self.answers, ticket.0, Picked::Cancelled);
-            }
-            return ticket;
-        }
-        if name != access.name {
-            page::notice(Tone::Info, "A copy was downloaded. The document in TMA Cloud was not changed.", None);
-            self.browser.forget(ticket);
-            return self.browser.save(request, bytes);
-        }
-        with_store(|s| {
-            let save = Save { ticket: ticket.0, bytes, new_name: None, by_itself: s.by_itself };
-            s.waiting.push_back(save);
-        });
-        send_next();
-        ticket
-    }
-
-    fn take_answer(&self, id: PickId) -> Option<Picked> {
-        let ours = self.answers.lock().unwrap_or_else(PoisonError::into_inner).remove(&id.0);
-        ours.or_else(|| self.browser.take_answer(id))
-    }
-
-    fn forget(&self, id: PickId) {
-        self.answers.lock().unwrap_or_else(PoisonError::into_inner).remove(&id.0);
-        self.browser.forget(id);
-    }
-
-    fn pick(&self, request: PickRequest) -> PickId {
-        self.browser.pick(request)
-    }
-
-    fn pending_pick(&self) -> Option<PendingPick> {
-        self.browser.pending_pick()
-    }
-
-    fn read(&self, path: &Path) -> Result<Vec<u8>, FileError> {
-        self.browser.read(path)
-    }
-
-    fn write(&self, path: &Path, bytes: &[u8], intent: WriteIntent) -> Result<bool, FileError> {
-        self.browser.write(path, bytes, intent)
-    }
-
-    fn last_folder(&self, purpose: &str) -> Option<PathBuf> {
-        self.browser.last_folder(purpose)
-    }
-
-    /// Documents are opened from TMA Cloud, so the editor offers no picker for them.
-    fn can_pick(&self) -> bool {
-        false
-    }
-
-    fn browser_saves(&self) -> bool {
-        true
-    }
 }

@@ -1,4 +1,4 @@
-//! The AutoSave switch. WordCraft draws its own as "not available in the browser", as a page on its own
+//! The AutoSave switch. The editors draw their own as "not available in the browser", as a page on its own
 //! can't write files; this one is drawn in its place and turns our saving to TMA Cloud on and off.
 
 use std::sync::Arc;
