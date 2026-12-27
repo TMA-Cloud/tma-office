@@ -46,6 +46,7 @@ are used as in RFC 2119; when you depart from a SHOULD, say so and why.
   settings; a change to one of them changes both repositories, tma-office first.
 - **TMA Cloud's API is the contract.** Only `crates/tma-host` calls it. A newer tma-office can meet an older TMA Cloud
   and the other way round, so a page reads only the fields it needs.
+- **The theme is TMA Cloud's.** `loading.mjs` reads it from the web app's `tma-prefs`, on the same address.
 - **What a page fetches is asked for.** Fonts and dictionaries come from `/office/` when a document needs them, never
   from another site: the security policy allows only TMA Cloud's own address.
 - **The security policy is made in `apps/server/src/pages.rs`.** TMA Cloud passes it on as it is.
@@ -76,6 +77,7 @@ into ours, and Dependabot leaves all of them alone: they have to move together.
 | Format, lint, test   | `cargo xtask ci`                                                                            |
 | Format everything    | `cargo xtask fmt`                                                                           |
 | Pages                | `cargo xtask pages`, then try the change in a browser                                       |
+| In the browsers      | `cargo run -p tma-office`, and `npm ci && xvfb-run -a npm test` in `tests/browser/`         |
 | Image                | `docker build -t tma-office .`                                                              |
 | Dependencies, pages  | `cargo deny check`                                                                          |
 | Dependencies, server | `cargo deny --manifest-path apps/server/Cargo.toml --target x86_64-unknown-linux-gnu check` |

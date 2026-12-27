@@ -1,0 +1,133 @@
+import { expect, test as base } from '@playwright/test';
+import { Cloud } from './cloud.mjs';
+import { docx, textOf } from './docx.mjs';
+
+const test = base.extend({
+  cloud: async ({}, use) => {
+    const cloud = await new Cloud().start();
+    cloud.add('letter', 'Letter.docx', docx('The first line of the letter', 'and the second one'));
+    await use(cloud);
+    cloud.stop();
+  },
+});
+
+/** Opens the editor and puts the cursor in the first line. */
+async function edit(page, cloud, id = 'letter') {
+  await page.goto(`${cloud.url}/office/word/edit/?file=${id}`);
+  await expect(page.locator('#status')).toBeHidden({ timeout: 90_000 });
+  // The document is drawn on a canvas, so the click goes to where the text is.
+  await page.waitForTimeout(1500);
+  const { width, height } = page.viewportSize();
+  await page.mouse.click(width / 2, height * 0.6);
+}
+
+const save = (page) => page.keyboard.press('ControlOrMeta+s');
+const lastText = (cloud) => textOf(cloud.saves.at(-1).bytes).join('\n');
+
+test('a document can be read, copied and searched, but not changed @phone', async ({ page, cloud }) => {
+  await page.goto(`${cloud.url}/office/word/view/?file=letter`);
+  const line = page.getByText('The first line of the letter');
+  await expect(line).toBeAttached({ timeout: 90_000 });
+  await expect(page.locator('#name')).toHaveText('Letter.docx');
+  const drawn = await page
+    .locator('#pages canvas')
+    .first()
+    .evaluate((canvas) => {
+      const { width, height } = canvas;
+      const copy = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d');
+      copy.drawImage(canvas, 0, 0);
+      return copy.getImageData(0, 0, width, height).data.some((v, i) => i % 4 === 0 && v < 100);
+    });
+  expect(drawn, 'the page has dark letters on it').toBe(true);
+
+  await page.locator('#find').click();
+  await page.locator('#words').fill('LINE of');
+  await expect(page.locator('#count')).toHaveText('1 of 1');
+  expect(cloud.saves).toEqual([]);
+  expect(cloud.files.get('letter').lock, 'reading locks nothing').toBeNull();
+});
+
+test("the theme chosen in TMA Cloud goes before the browser's @phone", async ({ page, cloud }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.addInitScript(() => localStorage.setItem('tma-prefs', '(theme:Light,grid_view:false)'));
+  await edit(page, cloud);
+  const { width } = page.viewportSize();
+  // The bar at the top is drawn, so its colour is read from a picture of it.
+  const picture = await page.screenshot({ clip: { x: width / 2, y: 40, width: 60, height: 20 } });
+  const bright = await page.evaluate(
+    async (bytes) => {
+      const image = await createImageBitmap(new Blob([new Uint8Array(bytes)]));
+      const copy = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
+      const pen = copy.getContext('2d');
+      pen.drawImage(image, 0, 0);
+      const data = pen.getImageData(0, 0, image.width, image.height).data.filter((_, i) => i % 4 !== 3);
+      return data.reduce((sum, v) => sum + v, 0) / data.length;
+    },
+    [...picture],
+  );
+  expect(bright).toBeGreaterThan(180);
+});
+
+test('typed words are saved over the version that was opened', async ({ page, cloud }) => {
+  await edit(page, cloud);
+  await page.keyboard.type('Typed here. ');
+  await save(page);
+  await expect(page.locator('#notice')).toContainText('Saved to TMA Cloud');
+  expect(cloud.saves).toHaveLength(1);
+  expect(cloud.saves[0].baseVersion).toBe(1);
+  expect(lastText(cloud)).toContain('Typed here.');
+  expect(lastText(cloud), 'nothing else changed').toContain('and the second one');
+
+  // The next save names the version this one made.
+  await page.keyboard.type('More. ');
+  await save(page);
+  await expect.poll(() => cloud.saves.length).toBe(2);
+  expect(cloud.saves[1].baseVersion).toBe(2);
+});
+
+test('a pause in typing saves by itself', async ({ page, cloud }) => {
+  await edit(page, cloud);
+  await page.keyboard.type('Nobody asked. ');
+  await expect.poll(() => cloud.saves.length, { timeout: 20_000 }).toBe(1);
+  expect(lastText(cloud)).toContain('Nobody asked.');
+});
+
+test('a second window of the same person can only read', async ({ page, context, cloud }) => {
+  await edit(page, cloud);
+  const second = await context.newPage();
+  await second.goto(`${cloud.url}/office/word/edit/?file=letter`);
+  await expect(second).toHaveURL(/word\/view/, { timeout: 90_000 });
+  await expect(second.locator('#reason')).toContainText('You are editing this document in another window');
+  await second.close();
+  expect(cloud.files.get('letter').lock, 'and leaves the first its lock').not.toBeNull();
+});
+
+test('someone who lost the lock keeps the changes in a new file', async ({ page, cloud }) => {
+  await edit(page, cloud);
+  const letter = cloud.files.get('letter');
+  letter.lock = { userId: 'sam', device: 'laptop', name: 'Sam' };
+  await page.keyboard.type('Mine. ');
+  await save(page);
+  await expect(page.locator('#notice')).toContainText('Not saved. Sam is editing this file.');
+  expect(cloud.saves).toEqual([]);
+  await page.getByRole('button', { name: 'Save as a new file' }).click();
+  const name = page.getByRole('dialog').getByRole('textbox');
+  await name.fill('My letter');
+  await name.press('Enter');
+  await expect(page.locator('#notice')).toContainText('Saved to TMA Cloud as My letter.docx');
+  expect(lastText(cloud)).toContain('Mine.');
+  expect(textOf(letter.bytes)[0], 'the document itself is as it was').toBe('The first line of the letter');
+  expect(letter.lock.name, "and Sam's lock too").toBe('Sam');
+});
+
+test('a phone types into the document @phone', async ({ page, cloud, isMobile }) => {
+  test.skip(!isMobile, 'typing with a keyboard has its own tests');
+  await edit(page, cloud);
+  const { width, height } = page.viewportSize();
+  await page.touchscreen.tap(width / 2, height * 0.6);
+  // The keyboard takes a moment to come up; nobody types before it has.
+  await page.waitForTimeout(1000);
+  await page.keyboard.type('From a phone. ');
+  await expect.poll(() => cloud.saves.length, { timeout: 20_000 }).toBe(1);
+  expect(lastText(cloud)).toContain('From a phone.');
+});

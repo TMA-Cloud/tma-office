@@ -8,6 +8,8 @@ CLAUDE.local.md
 # Build output, with the pages and the downloaded fonts and dictionaries
 /target/
 /dist/
+node_modules/
+test-results/
 
 # Secrets have no place here
 .env
