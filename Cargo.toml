@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "apps/*", "tools/*"]
+members = ["crates/*", "apps/*", "xtask"]
 
 [workspace.package]
 version = "0.1.0"
@@ -57,10 +57,15 @@ codegen-units = 16
 [profile.web]
 inherits = "release"
 opt-level = "s"
-# Optimizing across crates takes the editor from 3 to over 8 minutes; worth trying for a release.
 lto = false
 # Not `true`: wasm-opt reads the used browser features from a section that would remove.
 strip = "debuginfo"
+
+# What the image holds: smaller still, for several times the build time and memory.
+[profile.web-release]
+inherits = "web"
+lto = "fat"
+codegen-units = 1
 
 [patch.crates-io]
 krilla = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }

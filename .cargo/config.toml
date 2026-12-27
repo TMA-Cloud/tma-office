@@ -1,0 +1,8 @@
+[alias]
+xtask = "run --quiet --package xtask --"
+
+# Where `cargo xtask data` puts the word lists the spelling check is built with. Without them it
+# still builds, with a much smaller English list.
+[env]
+CRAFT_I18N_DIR = { value = "target/data/craft-i18n", relative = true }
+CRAFT_PROOF_EMBED = "en"

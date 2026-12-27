@@ -1,5 +1,5 @@
 [build]
 target = "index.html"
-dist = "../../dist/word/view"
+dist = "../../dist/office/word/view"
 public_url = "/office/word/view/"
 filehash = true
