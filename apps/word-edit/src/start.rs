@@ -1,0 +1,74 @@
+//! Everything that must be true before a document may be edited; otherwise the view-only page opens.
+
+use tma_host::page::{self, Tone};
+use tma_host::{Access, Error};
+
+/// TMA Cloud drops a lock after two minutes without a renewal.
+const RENEW_LOCK_MS: i32 = 40_000;
+
+pub async fn run() {
+    let Some(id) = page::file_id() else { return page::fail("No document was named.") };
+    match prepare(&id).await {
+        Ok(Ready::Edit(access, bytes)) => {
+            page::set_title(&access.name);
+            keep_lock(&access.id);
+            if let Err(e) = crate::editor::start(access, bytes).await {
+                tma_host::unlock_on_leave(&id);
+                page::fail(&format!("The editor couldn't start. It needs a browser with WebGPU or WebGL2. ({e})"));
+            }
+        }
+        Ok(Ready::ViewOnly(reason)) => page::view_instead(&id, &reason),
+        Err(e) => page::fail(&e.message),
+    }
+}
+
+enum Ready {
+    Edit(Access, Vec<u8>),
+    ViewOnly(String),
+}
+
+async fn prepare(id: &str) -> Result<Ready, Error> {
+    let access = tma_host::open(id).await?;
+    if !access.may_edit {
+        return Ok(Ready::ViewOnly("You don't have permission to edit files.".into()));
+    }
+    if let Some(holder) = tma_host::lock(id).await? {
+        return Ok(Ready::ViewOnly(format!("{holder} is editing this document right now.")));
+    }
+    let checked = match tma_host::download(id).await {
+        Ok(bytes) => word_check::safe_to_edit(&access.name, &bytes).map(|()| bytes).map_err(|why| {
+            log::warn!("view-only: {why:?}");
+            Ok(Ready::ViewOnly(why.to_string()))
+        }),
+        Err(e) => Err(Err(e)),
+    };
+    match checked {
+        Ok(bytes) => {
+            word_fonts::load_for(&word_check::letters(&bytes)).await;
+            Ok(Ready::Edit(access, bytes))
+        }
+        Err(instead) => {
+            tma_host::unlock_on_leave(id);
+            instead
+        }
+    }
+}
+
+/// Holds the lock while the page is open and says so when it is lost.
+fn keep_lock(id: &str) {
+    let renewed = id.to_owned();
+    page::every(RENEW_LOCK_MS, move || {
+        let id = renewed.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            if let Ok(Some(holder)) = tma_host::lock(&id).await {
+                page::notice(
+                    Tone::Problem,
+                    &format!("{holder} is now editing this document, so your changes can't be saved over theirs."),
+                    None,
+                );
+            }
+        });
+    });
+    let left = id.to_owned();
+    page::on_window("pagehide", move |_| tma_host::unlock_on_leave(&left));
+}

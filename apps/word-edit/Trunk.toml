@@ -1,0 +1,5 @@
+[build]
+target = "index.html"
+dist = "../../dist/word/edit"
+public_url = "/office/word/edit/"
+filehash = true

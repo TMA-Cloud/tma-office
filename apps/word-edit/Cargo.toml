@@ -1,0 +1,27 @@
+[package]
+name = "word-edit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Edit a Word document from TMA Cloud in the browser, with WordCraft's editor"
+
+[lints]
+workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+tma-host = { workspace = true }
+word-check = { workspace = true }
+word-fonts = { workspace = true }
+wordcraft-fonts = { workspace = true }
+wordcraft-engine = { workspace = true }
+wordcraft-ui-egui = { workspace = true }
+craft = { workspace = true, features = ["font-manager", "platform-browser", "platform-appearance", "platform-clipboard", "print", "settings", "ui", "window"] }
+egui = { workspace = true }
+# `wgpu` draws with WebGPU, or WebGL2 where there is none.
+eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit"] }
+log = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+web-sys = { workspace = true, features = ["BeforeUnloadEvent", "Document", "Element", "HtmlCanvasElement", "Window"] }
+web-time = "1.1"
