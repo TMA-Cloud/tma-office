@@ -1,6 +1,9 @@
+# What every page shares, the server and the developer tasks. Each editor under `editors/` is a workspace of
+# its own: every ArtCraft editor names its own commits of craft-libs and egui, which can't be mixed in one.
 [workspace]
 resolver = "3"
 members = ["crates/*", "apps/*", "xtask"]
+exclude = ["editors"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,25 +12,6 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
-tma-host = { path = "crates/tma-host" }
-word-check = { path = "crates/word-check" }
-word-fonts = { path = "crates/word-fonts" }
-word-spelling = { path = "crates/word-spelling" }
-
-# WordCraft, all at one commit. To update: change every `rev`, copy its [patch.crates-io] again, run the tests.
-wordcraft-doc = { git = "https://github.com/storytold/wordcraft", rev = "27e60b50c7011196d63794f72514d04bb61981da" }
-wordcraft-docx = { git = "https://github.com/storytold/wordcraft", rev = "27e60b50c7011196d63794f72514d04bb61981da" }
-wordcraft-docbin = { git = "https://github.com/storytold/wordcraft", rev = "27e60b50c7011196d63794f72514d04bb61981da" }
-wordcraft-fonts = { git = "https://github.com/storytold/wordcraft", rev = "27e60b50c7011196d63794f72514d04bb61981da" }
-wordcraft-layout = { git = "https://github.com/storytold/wordcraft", rev = "27e60b50c7011196d63794f72514d04bb61981da" }
-wordcraft-render = { git = "https://github.com/storytold/wordcraft", rev = "27e60b50c7011196d63794f72514d04bb61981da" }
-wordcraft-engine = { git = "https://github.com/storytold/wordcraft", rev = "27e60b50c7011196d63794f72514d04bb61981da" }
-wordcraft-ui-egui = { git = "https://github.com/storytold/wordcraft", rev = "27e60b50c7011196d63794f72514d04bb61981da" }
-# The commit WordCraft itself names.
-craft = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", default-features = false }
-egui = "0.37"
-eframe = { version = "0.37", default-features = false }
-
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 log = "0.4"
@@ -45,49 +29,6 @@ unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
 
-[profile.dev.package."*"]
-opt-level = 2
-debug = false
-
 # Packing the pages is generic code of brotli, so it is compiled as part of xtask.
 [profile.dev.package.xtask]
 opt-level = 3
-
-[profile.release]
-opt-level = 3
-lto = "thin"
-codegen-units = 16
-
-# The browser pages: built for size, since every byte is downloaded.
-[profile.web]
-inherits = "release"
-opt-level = "s"
-lto = false
-# Not `true`: wasm-opt reads the used browser features from a section that would remove.
-strip = "debuginfo"
-
-[patch.crates-io]
-krilla = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
-hayro = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
-hayro-interpret = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
-hayro-syntax = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
-hayro-jbig2 = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
-hayro-cmap = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
-hayro-postscript = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
-linesweeper = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
-ecolor = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-emath = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-epaint = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-epaint_default_fonts = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-egui = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-egui-winit = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-egui-wgpu = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-egui_glow = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-egui_extras = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-egui_kittest = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-egui_system_font_provider = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-eframe = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-egui_demo_lib = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-egui_inspection = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
-winit = { git = "https://github.com/storytold/winit.git", rev = "60d49bec0ab21a0f085dd0f89587771d42fdeda4" }
-

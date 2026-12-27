@@ -6,3 +6,25 @@ xtask = "run --quiet --package xtask --"
 [env]
 CRAFT_I18N_DIR = { value = "target/data/craft-i18n", relative = true }
 CRAFT_PROOF_EMBED = "en"
+
+# One build folder for every workspace, so shared dependencies are compiled once.
+[build]
+target-dir = "target"
+
+# Here rather than in a Cargo.toml, so the profiles hold for every workspace.
+[profile.dev.package."*"]
+opt-level = 2
+debug = false
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 16
+
+# The browser pages: built for size, since every byte is downloaded.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = false
+# Not `true`: wasm-opt reads the used browser features from a section that would remove.
+strip = "debuginfo"

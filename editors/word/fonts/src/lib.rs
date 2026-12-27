@@ -147,7 +147,7 @@ mod tests {
     /// A line of `downloads.tsv` without a use here, or the other way round, would show as boxes.
     #[test]
     fn every_font_is_downloaded_for_the_pages() {
-        let downloads = include_str!("../../../xtask/downloads.tsv");
+        let downloads = include_str!("../../../../xtask/downloads.tsv");
         for (font, _) in FONTS {
             assert!(downloads.contains(&format!("\nfonts/{font}.ttf\t")), "{font}");
         }

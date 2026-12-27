@@ -82,7 +82,7 @@ mod tests {
     /// Reads the same files the server hands out, as `cargo xtask data` leaves them.
     #[test]
     fn every_dictionary_knows_its_language() {
-        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/data/dictionaries/");
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../target/data/dictionaries/");
         for (tag, right, wrong) in [
             ("es-ES", "montaña", "montañña"),
             ("es-MX", "computadora", "conputadora"),

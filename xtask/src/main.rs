@@ -1,15 +1,19 @@
 //! Developer tasks:
 //!
-//! - `cargo xtask ci`: everything CI checks.
+//! - `cargo xtask ci`: format, lint and test everything.
+//! - `cargo xtask check [part ...]`: lint and test all parts or those named: shared, word.
 //! - `cargo xtask fmt [--check]`: rustfmt for Rust, Prettier for the rest.
 //! - `cargo xtask data`: download the fonts and dictionaries listed in `downloads.tsv`.
-//! - `cargo xtask pages [--release]`: build the pages into `dist/`, as the server serves them.
+//! - `cargo xtask pages [--release] [part ...]`: build the pages into `dist/`, as the server serves them.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod data;
 mod pages;
+mod workspaces;
 
 use std::process::{Command, ExitCode};
+
+use workspaces::Workspace;
 
 /// Pinned, so every machine and CI format the same way.
 const PRETTIER: &str = "prettier@3.10.1";
@@ -28,39 +32,35 @@ fn run(command: &mut Command) -> Outcome {
     }
 }
 
-fn cargo(args: &str) -> Outcome {
-    run(Command::new("cargo").args(args.split(' ')))
-}
-
 fn fmt(check: bool) -> Outcome {
-    cargo(if check { "fmt --all --check" } else { "fmt --all" })?;
+    for workspace in &workspaces::ALL {
+        workspace.fmt(check)?;
+    }
     let npx = if cfg!(windows) { "npx.cmd" } else { "npx" };
     let mode = if check { "--check" } else { "--write" };
     run(Command::new(npx).args(["--yes", PRETTIER, mode, "--log-level", "warn", "."]))
 }
 
-/// The pages are browser code, so Clippy reads the workspace twice: for this system and for the web.
-fn ci() -> Outcome {
-    fmt(true)?;
+fn check(parts: &[&str]) -> Outcome {
     data::fetch()?;
-    cargo("clippy --workspace --all-targets --locked -- -D warnings")?;
-    cargo(
-        "clippy --workspace --exclude xtask --exclude tma-office --target wasm32-unknown-unknown --locked -- -D warnings",
-    )?;
-    cargo("test --workspace --locked")
+    workspaces::named(parts)?.into_iter().try_for_each(Workspace::check)
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = match args.as_slice() {
-        ["ci"] => ci(),
+        ["ci"] => fmt(true).and_then(|()| check(&[])),
+        ["check", parts @ ..] => check(parts),
         ["fmt"] => fmt(false),
         ["fmt", "--check"] => fmt(true),
         ["data"] => data::fetch(),
-        ["pages"] => pages::build(false),
-        ["pages", "--release"] => pages::build(true),
-        _ => Err("usage: cargo xtask <ci | fmt [--check] | data | pages [--release]>".into()),
+        ["pages", "--release", parts @ ..] => pages::build(true, parts),
+        ["pages", parts @ ..] => pages::build(false, parts),
+        _ => {
+            Err("usage: cargo xtask <ci | check [part ...] | fmt [--check] | data | pages [--release] [part ...]>"
+                .into())
+        }
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

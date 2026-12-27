@@ -26,5 +26,5 @@ fn main() {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() {
-    eprintln!("word-edit runs in the browser: build it with `trunk build --release` in apps/word-edit");
+    eprintln!("word-edit runs in the browser: build it with `trunk build --release` in editors/word/edit");
 }

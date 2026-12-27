@@ -65,7 +65,7 @@ into ours, and Dependabot leaves all of them alone: they have to move together.
 
 1. Set WordCraft's new commit in every `rev` in `Cargo.toml`, and craft-libs' to the one WordCraft's own `Cargo.toml` names.
 2. Copy WordCraft's `[patch.crates-io]` table over ours, with full addresses.
-3. Compare its web start-up (`apps/wordcraft-web/`) with `apps/word-edit/src/editor.rs`.
+3. Compare its web start-up (`apps/wordcraft-web/`) with `editors/word/edit/src/editor.rs`.
 4. `cargo xtask ci`, then `cargo run -p word-check --example sweep -- <folder of Word files>`: no file may lose more than
    before.
 5. Build the pages, compare their size, and edit and save a document in each browser.

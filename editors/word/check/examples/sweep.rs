@@ -1,4 +1,4 @@
-//! Check every Word file under a folder: `cargo run -p word-check --example sweep -- <folder>`.
+//! Check every Word file under a folder: `cargo run -p word-check --example sweep -- <folder>` in editors/word.
 
 fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
     for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {

@@ -1,4 +1,4 @@
-# Allowlist: the image builds from the Cargo workspace only, so nothing else (secrets, local build
+# Allowlist: the image builds from the Cargo workspaces only, so nothing else (secrets, local build
 # output) reaches the build context.
 *
 !.cargo/
@@ -7,6 +7,7 @@
 !rustfmt.toml
 !apps/
 !crates/
+!editors/
 !xtask/
 !LICENSE
 !THIRD-PARTY.md

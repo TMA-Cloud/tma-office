@@ -5,10 +5,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
 
-use crate::{Outcome, data, run};
+use crate::{Outcome, data, run, workspaces};
 
 const DIST: &str = "dist/office";
-const PAGES: [&str; 2] = ["apps/word-view", "apps/word-edit"];
 /// Languages whose dictionary WordCraft takes only while it is built. Each adds up to 700 KB to the editor's
 /// download, so not every language there is.
 const BUILT_IN: [&str; 3] = ["fr", "nl", "pt-pt"];
@@ -16,10 +15,14 @@ const BUILT_IN: [&str; 3] = ["fr", "nl", "pt-pt"];
 const PACKED: [&str; 7] = ["wasm", "js", "css", "html", "ttf", "aff", "dic"];
 
 /// A release build is less than half the size but takes several times longer, and packs every file.
-pub fn build(release: bool) -> Outcome {
+pub fn build(release: bool, parts: &[&str]) -> Outcome {
+    let pages: Vec<_> = workspaces::named(parts)?
+        .iter()
+        .flat_map(|w| w.pages.iter().map(|page| Path::new(w.folder).join(page)))
+        .collect();
     data::fetch()?;
     let packs = packs()?;
-    for page in PAGES {
+    for page in pages {
         let mut trunk = Command::new("trunk");
         trunk.args(["build", "--locked", "--cargo-profile", "web"]);
         trunk.env("CRAFT_PROOF_PACKS_DIR", &packs).env("CRAFT_PROOF_EMBED_PACKS", BUILT_IN.join(","));
