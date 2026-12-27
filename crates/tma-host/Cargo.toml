@@ -1,0 +1,22 @@
+[package]
+name = "tma-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "What every tma-office page shares: TMA Cloud's file API, the edit lock and notices"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+js-sys = { workspace = true }
+log = { workspace = true }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+web-sys = { workspace = true, features = [
+  "AbortSignal", "Blob", "BlobPropertyBag", "Document", "Element", "Event", "EventTarget", "FormData", "Headers", "HtmlAnchorElement",
+  "HtmlElement", "Location", "Node", "Request", "RequestInit", "Response", "Storage", "Url", "UrlSearchParams", "Window",
+] }

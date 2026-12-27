@@ -1,0 +1,153 @@
+/* TMA Cloud's own colours, sizes and corners (tma-ui's theme.rs), so these pages look like part of it. */
+:root {
+  color-scheme: light dark;
+  --canvas: #edece8;
+  --surface: #f7f6f3;
+  --raised: #faf9f6;
+  --fill: rgb(120 118 110 / 0.14);
+  --fill-strong: rgb(120 118 110 / 0.24);
+  --label: #2b2a26;
+  --label-2: rgb(43 42 38 / 0.78);
+  --separator: rgb(43 42 38 / 0.17);
+  --accent: #0866cc;
+  --accent-text: #0059b8;
+  --problem: #d70015;
+  --on-accent: #fff;
+  --shadow: 0 8px 28px rgb(0 0 0 / 0.2);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #1b1b19;
+    --surface: #232320;
+    --raised: #2c2c28;
+    --fill: rgb(140 138 128 / 0.2);
+    --fill-strong: rgb(140 138 128 / 0.34);
+    --label: #f5f4f1;
+    --label-2: rgb(240 239 233 / 0.7);
+    --separator: rgb(132 130 120 / 0.34);
+    --accent: #0a6fdb;
+    --accent-text: #6bb5ff;
+    --problem: #ff6961;
+    --shadow: 0 8px 28px rgb(0 0 0 / 0.6);
+  }
+}
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--canvas);
+  color: var(--label);
+  font:
+    14px/1.4 Inter,
+    system-ui,
+    sans-serif;
+}
+button,
+a.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--label);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.14s ease-out;
+}
+button:hover,
+a.button:hover {
+  background: var(--fill-strong);
+}
+button:active,
+a.button:active {
+  background: var(--fill-strong);
+  transform: translateY(1px);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+a.button.main {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+a.button.main:hover {
+  background: color-mix(in srgb, var(--accent), #000 12%);
+}
+:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+#status {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  padding: 24px;
+  text-align: center;
+  font-size: 16px;
+  color: var(--label-2);
+  pointer-events: none;
+}
+.notice {
+  position: fixed;
+  z-index: 10;
+  left: 50%;
+  bottom: 40px;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: min(680px, calc(100vw - 32px));
+  padding: 10px 10px 10px 18px;
+  border: 1px solid var(--separator);
+  border-radius: 16px;
+  background: var(--raised);
+  box-shadow: var(--shadow);
+}
+.notice p {
+  margin: 0 8px 0 0;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+}
+.notice.problem {
+  border-color: var(--problem);
+}
+.notice.problem p::before {
+  content: '!';
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-right: 10px;
+  border-radius: 999px;
+  border: 2px solid var(--problem);
+  color: var(--problem);
+  font: 700 12px/16px system-ui;
+  text-align: center;
+}
+@media (max-width: 560px) {
+  .notice {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .notice p {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button:active,
+  a.button:active {
+    transform: none;
+  }
+}
