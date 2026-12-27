@@ -1,0 +1,49 @@
+# Dependency updates, as in TMA Cloud's repository. Security updates come on their own, whatever the
+# schedule. WordCraft and craft-libs are Git dependencies at one commit that have to move together
+# with their [patch] table, so they are updated by hand; AGENTS.md says how.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Asia/Dhaka
+    # A release gets three days to be yanked before we take it.
+    cooldown:
+      default-days: 3
+    ignore:
+      - dependency-name: 'wordcraft-*'
+      - dependency-name: craft
+      # WordCraft's own copies stand in for these, so a newer release would change nothing.
+      - dependency-name: egui
+      - dependency-name: eframe
+    groups:
+      cargo-dependencies:
+        patterns: ['*']
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Asia/Dhaka
+    cooldown:
+      default-days: 3
+    groups:
+      actions:
+        patterns: ['*']
+
+  # Base images of the Docker image (rust, distroless).
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Asia/Dhaka
+    groups:
+      docker-images:
+        patterns: ['*']
