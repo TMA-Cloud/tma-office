@@ -1,6 +1,7 @@
 //! What an editor asks the browser for: a file from this computer, a print, the clipboard, a new tab.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
@@ -47,6 +48,38 @@ pub fn print_pdf(bytes: &[u8]) {
     }
 }
 
+/// Firefox shows a PDF in a page of its own, which this one may not ask to print.
+fn print_by_hand(url: String, e: &JsValue) {
+    log::error!("couldn't print: {e:?}");
+    let open = Rc::new(move || open_link(&url));
+    let text = "If your browser doesn't print now, open the PDF and print it there.";
+    page::notice(page::Tone::Problem, text, Some(("Open the PDF", open)));
+}
+
+thread_local! {
+    /// The address in the frame [`watch_print`] saw last.
+    static WATCHED: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+/// Notices when a print the editor starts itself, from the frame called `id`, is refused, which the editor keeps
+/// to itself. Once a frame.
+pub fn watch_print(id: &str) {
+    let Some(frame) = page::document().and_then(|page| page.get_element_by_id(id)) else { return };
+    let Ok(frame) = frame.dyn_into::<web_sys::HtmlIFrameElement>() else { return };
+    let url = frame.src();
+    if url.is_empty() || WATCHED.with_borrow(|seen| *seen == url) {
+        return;
+    }
+    WATCHED.set(url.clone());
+    let shown = frame.clone();
+    page::listen(&frame, "load", move |_| {
+        let Some(window) = shown.content_window() else { return };
+        if let Err(e) = js_sys::Reflect::get(&window, &"print".into()) {
+            print_by_hand(url.clone(), &e);
+        }
+    });
+}
+
 fn try_print(bytes: &[u8]) -> Result<(), JsValue> {
     let document = page::document().ok_or("no page")?;
     if let Some((frame, url)) = PRINTED.take() {
@@ -56,11 +89,11 @@ fn try_print(bytes: &[u8]) -> Result<(), JsValue> {
     let url = web_sys::Url::create_object_url_with_blob(&page::typed_blob(bytes, "application/pdf")?)?;
     let frame: web_sys::HtmlIFrameElement = document.create_element("iframe")?.unchecked_into();
     frame.style().set_property("display", "none")?;
-    let shown = frame.clone();
+    let (shown, address) = (frame.clone(), url.clone());
     page::listen(&frame, "load", move |_| {
         let printed = shown.content_window().ok_or(JsValue::NULL).and_then(|window| window.print());
         if let Err(e) = printed {
-            log::error!("couldn't print: {e:?}");
+            print_by_hand(address.clone(), &e);
         }
     });
     frame.set_src(&url);

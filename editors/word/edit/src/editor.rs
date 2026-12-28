@@ -20,7 +20,7 @@ use craft::window::system::NoWindows;
 use editor_shell::{Document, Editor, edits, waker};
 use office_fonts::Font;
 use serde_json::json;
-use tma_host::Access;
+use tma_host::{Access, browser};
 use wordcraft_engine::Session;
 use wordcraft_ui_egui::prefs::Prefs;
 use wordcraft_ui_egui::{Services, WordApp};
@@ -173,6 +173,7 @@ impl Editor for Word {
         }
         self.spelling.follow(ctx, &self.app.session);
         self.app.logic(ctx);
+        browser::watch_print("craft-print-frame");
         // Written at once: a closed tab runs no exit code.
         self.settings.lock().tick(web_time::Instant::now());
     }
