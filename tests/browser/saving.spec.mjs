@@ -71,8 +71,9 @@ for (const [app, editor] of Object.entries(editors)) {
       expect(cloud.saves, 'the first is still under way').toHaveLength(0);
       expect(await asksToLeave(page)).toBe(true);
       cloud.hold = false;
-      await expect.poll(() => cloud.saves.length).toBeGreaterThan(0);
-      expect(editor.has(cloud.saves[0].bytes, 'First') && !editor.has(cloud.saves[0].bytes, 'Second')).toBe(true);
+      // AutoSave may have come before it, with half of the first word.
+      const between = ({ bytes }) => editor.has(bytes, 'First') && !editor.has(bytes, 'Second');
+      await expect.poll(() => cloud.saves.some(between)).toBe(true);
       await drawn(page);
       await save(page);
       await expect.poll(() => saved(cloud, 'First') && saved(cloud, 'Second')).toBe(true);
