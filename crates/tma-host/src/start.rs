@@ -58,17 +58,21 @@ pub async fn open_in_editor(
 
 /// Holds the open file's lock while the page is open and says so when it is lost.
 pub fn keep_lock() {
-    page::every(RENEW_LOCK_MS, || {
-        let Some(open) = store::open_file().filter(|_| store::view_only().is_none()) else { return };
-        wasm_bindgen_futures::spawn_local(async move {
-            if let Ok(Some(who)) = api::lock(&open.id, &open.user).await {
-                store::lost(&format!("{who} now editing this document in another window."));
-            }
-        });
-    });
+    page::every(RENEW_LOCK_MS, renew_lock);
+    // The browser's Back button may bring the page back as it was, but it gave its lock up on leaving.
+    page::on_window("pageshow", |_| renew_lock());
     page::on_window("pagehide", |_| {
         if let Some(open) = store::open_file().filter(|_| store::view_only().is_none()) {
             api::unlock_on_leave(&open.id);
+        }
+    });
+}
+
+fn renew_lock() {
+    let Some(open) = store::open_file().filter(|_| store::view_only().is_none()) else { return };
+    wasm_bindgen_futures::spawn_local(async move {
+        if let Ok(Some(who)) = api::lock(&open.id, &open.user).await {
+            store::lost(&format!("{who} now editing this document in another window."));
         }
     });
 }

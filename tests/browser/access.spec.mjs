@@ -90,6 +90,16 @@ test('the lock is kept while the page is open, and given back', async ({ page, c
   await expect.poll(() => file.lock).toBeNull();
 });
 
+test('a page the Back button brings back takes its lock again at once', async ({ page, cloud }) => {
+  await open(page, cloud, word);
+  const file = cloud.files.get('file');
+  const event = (name) => page.evaluate((n) => dispatchEvent(new PageTransitionEvent(n, { persisted: true })), name);
+  await event('pagehide');
+  await expect.poll(() => file.lock).toBeNull();
+  await event('pageshow');
+  await expect.poll(() => file.lock?.userId, { timeout: 5_000 }).toBe('me');
+});
+
 test('a save right before the page got its lock is no conflict', async ({ page, cloud }) => {
   cloud.savedBeforeLock = word.make('Theirs');
   await open(page, cloud, word);
