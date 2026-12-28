@@ -1,5 +1,6 @@
 //! The parts of a package, and which of them it really uses.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Cursor, Read as _};
 
@@ -108,8 +109,8 @@ pub fn font_names(package: &Package) -> BTreeSet<String> {
         // A damaged part still names the fonts before the damage.
         let _ = elements(data, |element| {
             let attributes: &[&str] = match element.local_name().as_ref() {
-                b"latin" => &["typeface"],
-                b"rFonts" => &["w:ascii", "w:hAnsi"],
+                "latin" => &["typeface"],
+                "rFonts" => &["w:ascii", "w:hAnsi"],
                 _ => &[],
             };
             names.extend(attributes.iter().filter_map(|name| attribute(element, name)));
@@ -139,32 +140,31 @@ pub fn text_of(
     skipped: &[&str],
     mut found: impl FnMut(usize, String),
 ) -> Result<(), String> {
-    let is_in = |names: &[&str], name: &[u8]| names.iter().any(|n| n.as_bytes() == name);
     let mut reader = Reader::from_reader(xml);
     let (mut nth, mut skipping, mut reading) = (0, 0usize, false);
     let mut words = String::new();
     loop {
         match reader.read_event().map_err(|e| e.to_string())? {
             Event::Start(e) => {
-                skipping += usize::from(is_in(skipped, e.local_name().as_ref()));
-                reading = is_in(text, e.local_name().as_ref());
+                skipping += usize::from(skipped.contains(&e.local_name().as_ref()));
+                reading = text.contains(&e.local_name().as_ref());
             }
             // An empty unit still has a place.
-            Event::Empty(e) if e.local_name().as_ref() == unit.as_bytes() => {
+            Event::Empty(e) if e.local_name().as_ref() == unit => {
                 found(nth, String::new());
                 nth += 1;
             }
             Event::End(e) => {
                 let name = e.local_name();
-                skipping -= usize::from(skipping > 0 && is_in(skipped, name.as_ref()));
+                skipping -= usize::from(skipping > 0 && skipped.contains(&name.as_ref()));
                 reading = false;
-                if name.as_ref() == unit.as_bytes() {
+                if name.as_ref() == unit {
                     found(nth, std::mem::take(&mut words));
                     nth += 1;
                 }
             }
-            Event::Text(t) if reading && skipping == 0 => words.push_str(&t.decode().map_err(|e| e.to_string())?),
-            Event::CData(t) if reading && skipping == 0 => words.push_str(&String::from_utf8_lossy(&t)),
+            Event::Text(t) if reading && skipping == 0 => words.push_str(&t),
+            Event::CData(t) if reading && skipping == 0 => words.push_str(&t),
             Event::GeneralRef(code) if reading && skipping == 0 => words.push_str(&meant_by(&code)?),
             Event::Eof => return Ok(()),
             _ => {}
@@ -177,15 +177,13 @@ pub(crate) fn meant_by(code: &BytesRef<'_>) -> Result<String, String> {
     if let Some(c) = code.resolve_char_ref().map_err(|e| e.to_string())? {
         return Ok(c.into());
     }
-    let name = code.decode().map_err(|e| e.to_string())?;
-    Ok(resolve_predefined_entity(&name).unwrap_or_default().into())
+    Ok(resolve_predefined_entity(code).unwrap_or_default().into())
 }
 
 /// An attribute by its full name.
 pub fn attribute(element: &BytesStart<'_>, key: &str) -> Option<String> {
-    let found = element.attributes().flatten().find(|a| a.key.as_ref() == key.as_bytes())?;
-    let raw = String::from_utf8_lossy(&found.value).into_owned();
-    Some(quick_xml::escape::unescape(&raw).map(|text| text.into_owned()).unwrap_or(raw))
+    let found = element.attributes().flatten().find(|a| a.key.as_ref() == key)?;
+    Some(quick_xml::escape::unescape(&found.value).unwrap_or(Cow::Borrowed(&*found.value)).into_owned())
 }
 
 /// Every part another part really uses. Office leaves unused ones behind, and dropping those loses nothing.

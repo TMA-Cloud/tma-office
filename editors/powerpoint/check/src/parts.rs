@@ -59,11 +59,11 @@ fn transitions(xml: &[u8], contents: &mut Contents) -> Result<(), String> {
     let mut opened = false;
     elements(xml, |element| {
         let name = element.local_name();
-        let after: [&[u8]; 5] = [b"timing", b"extLst", b"AlternateContent", b"Choice", b"Fallback"];
-        if std::mem::take(&mut opened) && !after.contains(&name.as_ref()) && name.as_ref() != b"transition" {
+        let after = ["timing", "extLst", "AlternateContent", "Choice", "Fallback"];
+        if std::mem::take(&mut opened) && !after.contains(&name.as_ref()) && name.as_ref() != "transition" {
             contents.add("a transition", 1);
         }
-        if name.as_ref() == b"transition" {
+        if name.as_ref() == "transition" {
             opened = true;
             let set = |key| attribute(element, key);
             if set("advTm").is_some() || set("advClick").is_some_and(|on| on == "0" || on == "false") {
@@ -92,11 +92,11 @@ fn without_page_numbers(xml: &str) -> String {
 
 fn named(element: &BytesStart<'_>) -> Option<&'static str> {
     let name = element.local_name();
-    if name.as_ref() == b"graphicData" {
+    if name.as_ref() == "graphicData" {
         let kind = attribute(element, "uri").unwrap_or_default();
         return kind.ends_with("/chart").then_some("a chart");
     }
-    COUNTED.iter().find(|(n, _)| n.as_bytes() == name.as_ref()).map(|(_, what)| *what)
+    COUNTED.iter().find(|(n, _)| *n == name.as_ref()).map(|(_, what)| *what)
 }
 
 /// Parts that hold what a person reads.

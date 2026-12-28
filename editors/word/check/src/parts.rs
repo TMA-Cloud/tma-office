@@ -45,10 +45,10 @@ pub fn read(bytes: &[u8]) -> Result<Contents, String> {
 fn named(element: &BytesStart<'_>) -> Option<&'static str> {
     let name = element.local_name();
     // The long form of a field; WordCraft writes a short one this way too.
-    if name.as_ref() == b"fldChar" {
+    if name.as_ref() == "fldChar" {
         return (attribute(element, "w:fldCharType").as_deref() == Some("begin")).then_some(FIELD);
     }
-    COUNTED.iter().find(|(n, _)| n.as_bytes() == name.as_ref()).map(|(_, what)| *what)
+    COUNTED.iter().find(|(n, _)| *n == name.as_ref()).map(|(_, what)| *what)
 }
 
 /// Parts that hold text a person reads.

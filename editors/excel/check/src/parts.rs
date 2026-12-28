@@ -52,7 +52,7 @@ const COUNTED: [(&str, &str); 12] = [
 
 fn named(element: &BytesStart<'_>) -> Option<&'static str> {
     let name = element.local_name();
-    COUNTED.iter().find(|(n, _)| n.as_bytes() == name.as_ref()).map(|(_, what)| *what)
+    COUNTED.iter().find(|(n, _)| *n == name.as_ref()).map(|(_, what)| *what)
 }
 
 /// Parts whose text and elements count as they are; [`cells`] reads the sheets.

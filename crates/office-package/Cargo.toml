@@ -10,5 +10,5 @@ description = "What a Word, Excel or PowerPoint file holds, compared before and 
 workspace = true
 
 [dependencies]
-quick-xml = "0.41"
+quick-xml = "0.43"
 zip = { version = "9", default-features = false, features = ["deflate"] }

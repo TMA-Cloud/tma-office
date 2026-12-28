@@ -53,27 +53,24 @@ impl Contents {
 
     /// Counts text and elements, skipping the fallback copies Office writes for older readers.
     pub fn read_story(&mut self, xml: &[u8], look: &Look) -> Result<(), String> {
-        let is_text = |name: &[u8]| look.text.iter().any(|text| text.as_bytes() == name);
+        let is_text = |name: &str| look.text.contains(&name);
         let mut reader = Reader::from_reader(xml);
         let (mut fallback, mut in_text) = (0usize, false);
         loop {
             match reader.read_event().map_err(|e| e.to_string())? {
                 Event::Start(e) => match e.local_name().as_ref() {
-                    b"Fallback" => fallback += 1,
+                    "Fallback" => fallback += 1,
                     name if is_text(name) => in_text = true,
                     _ if fallback == 0 => self.add_element(&e, look),
                     _ => {}
                 },
                 Event::Empty(e) if fallback == 0 => self.add_element(&e, look),
                 Event::End(e) => match e.local_name().as_ref() {
-                    b"Fallback" => fallback = fallback.saturating_sub(1),
+                    "Fallback" => fallback = fallback.saturating_sub(1),
                     name if is_text(name) => in_text = false,
                     _ => {}
                 },
-                Event::Text(t) if in_text && fallback == 0 => {
-                    let text = t.decode().map_err(|e| e.to_string())?;
-                    self.add_text(text.chars());
-                }
+                Event::Text(t) if in_text && fallback == 0 => self.add_text(t.chars()),
                 // Some programs write letters as codes, such as `&#x645;`.
                 Event::GeneralRef(code) if in_text && fallback == 0 => self.add_text(meant_by(&code)?.chars()),
                 Event::Eof => return Ok(()),
@@ -127,7 +124,7 @@ mod tests {
     const LOOK: Look = Look {
         is_story: |_| true,
         text: &["t"],
-        named: |e| (e.local_name().as_ref() == b"tbl").then_some("a table"),
+        named: |e| (e.local_name().as_ref() == "tbl").then_some("a table"),
         parts: &[],
         media: "media/",
     };

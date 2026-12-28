@@ -85,7 +85,7 @@ fn sheets(package: &Package) -> Result<Vec<(String, String)>, String> {
     let mut sheets = Vec::new();
     let xml = package.part("xl/workbook.xml").ok_or("no workbook in it")?;
     elements(xml, |element| {
-        if element.local_name().as_ref() == b"sheet"
+        if element.local_name().as_ref() == "sheet"
             && let (Some(name), Some(id)) = (attribute(element, "name"), attribute(element, "r:id"))
             && let Some(path) = targets.get(&id)
         {
@@ -101,11 +101,11 @@ fn read_sheet(xml: &[u8], sheet: &str, texts: &[String], cells: &mut Cells) -> R
     // One formula fills all of these; whoever opens the file works them out again.
     let mut filled = Vec::new();
     elements(xml, |element| match element.local_name().as_ref() {
-        b"c" => {
+        "c" => {
             kinds.push((attribute(element, "r"), attribute(element, "t").unwrap_or_default()));
             formulas.push(false);
         }
-        b"f" => {
+        "f" => {
             if let Some(last) = formulas.last_mut() {
                 *last = true;
             }
