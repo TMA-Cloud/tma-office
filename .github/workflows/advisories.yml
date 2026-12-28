@@ -7,13 +7,13 @@ on:
   push:
     branches: [main]
     paths:
-      - Cargo.lock
+      - '**/Cargo.lock'
       - '**/Cargo.toml'
       - deny.toml
       - .github/workflows/advisories.yml
   pull_request:
     paths:
-      - Cargo.lock
+      - '**/Cargo.lock'
       - '**/Cargo.toml'
       - deny.toml
       - .github/workflows/advisories.yml
@@ -40,8 +40,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: pages
+          - part: shared
             manifest: ./Cargo.toml
+          - part: word
+            manifest: ./editors/word/Cargo.toml
+          - part: excel
+            manifest: ./editors/excel/Cargo.toml
+          - part: powerpoint
+            manifest: ./editors/powerpoint/Cargo.toml
+          - part: pdf
+            manifest: ./editors/pdf/Cargo.toml
           - part: server
             manifest: ./apps/server/Cargo.toml
             arguments: --target x86_64-unknown-linux-gnu

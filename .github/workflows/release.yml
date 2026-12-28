@@ -88,7 +88,7 @@ jobs:
     name: CI passed
     needs: version
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 150
     permissions:
       actions: read
     steps:
@@ -97,7 +97,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ needs.version.outputs.sha }}
         run: |
-          for attempt in $(seq 1 90); do
+          for attempt in $(seq 1 140); do
             run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&per_page=20" \
               --jq '.workflow_runs | sort_by(.created_at) | last | select(. != null) | "\(.status) \(.conclusion) \(.html_url)"')
             if [ -z "$run" ]; then
@@ -117,14 +117,14 @@ jobs:
             fi
             sleep 60
           done
-          echo "::error::CI on this commit did not finish within 90 minutes"
+          echo "::error::CI on this commit did not finish within 140 minutes"
           exit 1
 
   docker:
     name: Docker image
     needs: version
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     permissions:
       contents: read
       packages: write
