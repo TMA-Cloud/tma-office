@@ -1,13 +1,15 @@
 //! Developer tasks:
 //!
-//! - `cargo xtask ci`: format, lint and test everything.
+//! - `cargo xtask ci`: format, lint and test everything, and check the release notes.
 //! - `cargo xtask check [part ...]`: lint and test all parts or those named: shared, word, excel, powerpoint, pdf.
 //! - `cargo xtask fmt [--check]`: rustfmt for Rust, Prettier for the rest.
+//! - `cargo xtask changelog`: check the release notes in `changelog/`.
 //! - `cargo xtask data`: download the fonts, dictionaries and reading models listed in `downloads.tsv`.
 //! - `cargo xtask pages [--release] [part ...]`: build the pages into `dist/`, as the server serves them.
 //!   For a release, the fonts and dictionaries are the part `shared`.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+mod changelog;
 mod data;
 mod pages;
 mod workspaces;
@@ -51,15 +53,16 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = match args.as_slice() {
-        ["ci"] => fmt(true).and_then(|()| check(&[])),
+        ["ci"] => fmt(true).and_then(|()| changelog::check()).and_then(|()| check(&[])),
         ["check", parts @ ..] => check(parts),
         ["fmt"] => fmt(false),
         ["fmt", "--check"] => fmt(true),
+        ["changelog"] => changelog::check(),
         ["data"] => data::fetch(),
         ["pages", "--release", parts @ ..] => pages::build(true, parts),
         ["pages", parts @ ..] => pages::build(false, parts),
         _ => {
-            Err("usage: cargo xtask <ci | check [part ...] | fmt [--check] | data | pages [--release] [part ...]>"
+            Err("usage: cargo xtask <ci | check [part ...] | fmt [--check] | changelog | data | pages [--release] [part ...]>"
                 .into())
         }
     };

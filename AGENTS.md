@@ -39,6 +39,9 @@ are used as in RFC 2119; when you depart from a SHOULD, say so and why.
 8. A bug fix SHOULD add a test that fails without it. You MUST NOT delete, weaken or skip a test to make a check pass.
 9. Run the checks below for what you changed, and report which ran and which did not.
 10. Commits and pull requests carry no AI attribution (see Git below).
+11. A change to the app MUST add its line to `changelog/<version in Cargo.toml>.md` in the same commit, as
+    `changelog/README.md` says. Write `Changelog: none` in the message only when nobody who uses or runs TMA Office can
+    notice the change. The hook and CI refuse one without either.
 
 ## The code
 
@@ -93,14 +96,18 @@ into ours, and Dependabot leaves all of them alone: they have to move together. 
 
 CI builds the released pages of each editor side by side, without a cache, and tries them in the browsers and in an
 image. The Release workflow, started by hand or by a `vX.Y.Z` tag, waits for CI on its commit, puts those same pages in
-the image, tries it, tags it and publishes the notes that GitHub writes from the pull requests. GitHub keeps the pages
-for 14 days: to release an older commit, start CI on it again first. TMA Cloud's compose file uses `latest`. A change
-that a TMA Cloud release needs is released here first.
+the image, tries it, tags it and publishes the version's file in `changelog/` as its notes. GitHub keeps the pages for
+14 days: to release an older commit, start CI on it again first. TMA Cloud's compose file uses `latest`. A change that a
+TMA Cloud release needs is released here first.
+
+`Cargo.toml` always names the next version, so a release needs no commit. The first commit after one is "Bump workspace
+version", which also starts the next version's file; `changelog/README.md` has the steps.
 
 ## Git
 
 - Turn on the hooks once per clone: `git config core.hooksPath .githooks`. `pre-commit` checks the format of staged
-  files and blocks `.env` files, conflict markers and files over 5 MB; `commit-msg` checks the message.
+  files and blocks `.env` files, conflict markers and files over 5 MB; `commit-msg` checks the message and the
+  line in `changelog/`.
 - The subject is imperative and in sentence case, aims for 50 characters and never passes 72. No trailing period, no
   `feat:` prefixes.
 - The body says what was wrong and why this fixes it, wrapped at 72 columns, about 20 lines at most.
