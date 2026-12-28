@@ -1,6 +1,7 @@
 //! What an Excel package holds, for the comparison before and after a save.
 
 mod cells;
+mod looks;
 mod runs;
 
 use office_package::{BytesStart, Contents, Look, Package, attribute, elements};
@@ -36,7 +37,7 @@ const EXCEL: Look = Look {
 };
 
 /// Elements whose disappearance means content was lost, with the words a person would use.
-const COUNTED: [(&str, &str); 13] = [
+const COUNTED: [(&str, &str); 14] = [
     ("pic", "a picture"),
     ("sp", "a shape"),
     ("cxnSp", "a shape"),
@@ -44,6 +45,7 @@ const COUNTED: [(&str, &str); 13] = [
     ("comment", "a comment"),
     ("threadedComment", "a comment"),
     ("hyperlink", "a link"),
+    ("hlinkClick", "a link"),
     ("mergeCell", "a merged cell"),
     ("cfRule", "conditional formatting"),
     ("dataValidation", "a rule for what a cell accepts"),
@@ -82,7 +84,13 @@ pub fn read(bytes: &[u8]) -> Result<Workbook, String> {
             if let Some(what) = of_the_whole(element) {
                 contents.add(what, 1);
             }
+            if let Some((what, which)) = looks::of_a_setting(element, package.has_macros) {
+                contents.add_look(what, which);
+            }
         })?;
+    }
+    for (_, xml) in package.parts().filter(|(name, _)| package.kind(name) == "drawing") {
+        looks::on_a_sheet(xml, &mut contents)?;
     }
     let cells = cells::read(&package, &mut contents)?;
     Ok(Workbook { contents, cells })

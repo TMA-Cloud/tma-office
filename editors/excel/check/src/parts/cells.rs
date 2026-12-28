@@ -2,8 +2,9 @@
 
 use std::collections::BTreeMap;
 
-use office_package::{Contents, Package, attribute, elements, prefixed, text_of};
+use office_package::{Contents, Package, attribute, elements, is_on, prefixed, text_of};
 
+use super::looks::of_a_setting;
 use super::named;
 use super::runs::{self, Look};
 
@@ -84,16 +85,30 @@ pub fn read(package: &Package, contents: &mut Contents) -> Result<Cells, String>
         shared.styles = runs::styles(xml)?;
     }
     let mut cells = Cells::default();
+    // How Japanese names are read: many workbooks keep it, few show it above the cell.
+    let (mut guides, mut shown) = (package.of_kind("sharedStrings").is_some_and(has_guides), false);
     for (name, path) in sheets(package)? {
         let xml = package.part(&path).ok_or("a sheet is missing in it")?;
         elements(xml, |element| {
             if let Some(what) = named(element) {
                 contents.add(what, 1);
             }
+            if let Some((what, which)) = of_a_setting(element, package.has_macros) {
+                contents.add_look(what, which);
+            }
+            guides |= element.local_name().as_ref() == "rPh";
+            shown |= ["ph", "phonetic"].into_iter().any(|key| is_on(attribute(element, key)));
         })?;
         read_sheet(xml, &name, &shared, &mut cells)?;
     }
+    if guides && shown {
+        contents.add("the phonetic guides", 1);
+    }
     Ok(cells)
+}
+
+fn has_guides(texts: &[u8]) -> bool {
+    String::from_utf8_lossy(texts).contains("<rPh")
 }
 
 fn solid(text: &str) -> String {

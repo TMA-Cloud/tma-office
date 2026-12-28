@@ -3,6 +3,7 @@
 //! Before a document may be edited it is saved once in memory and compared with the original. Text,
 //! pictures or parts that would vanish make it view-only, so an editor gap never costs anyone work.
 
+mod looks;
 mod parts;
 
 use std::collections::BTreeSet;

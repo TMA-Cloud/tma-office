@@ -29,6 +29,8 @@ pub struct Contents {
     /// How often each character of the text appears; spacing is left out.
     letters: BTreeMap<char, usize>,
     counts: BTreeMap<&'static str, usize>,
+    /// The same for how things look: the words for it, and which look exactly.
+    looks: BTreeMap<(&'static str, String), usize>,
     media: BTreeSet<Vec<u8>>,
     /// Whether someone signed it, which holds for the file only as it is.
     signed: bool,
@@ -101,6 +103,11 @@ impl Contents {
         *self.counts.entry(what).or_default() += n;
     }
 
+    /// Counts one look, such as a kind of shadow. A save that turns it into another one lost it.
+    pub fn add_look(&mut self, what: &'static str, which: impl Into<String>) {
+        *self.looks.entry((what, which.into())).or_default() += 1;
+    }
+
     /// What this package has and `after` doesn't, in words, each once.
     pub fn missing_from(&self, after: &Self) -> Vec<String> {
         let mut lost = BTreeSet::new();
@@ -114,6 +121,11 @@ impl Contents {
         for (what, n) in &self.counts {
             if after.counts.get(what).copied().unwrap_or(0) < *n {
                 lost.insert(what);
+            }
+        }
+        for (look, n) in &self.looks {
+            if after.looks.get(look).copied().unwrap_or(0) < *n {
+                lost.insert(look.0);
             }
         }
         if !self.media.is_subset(&after.media) {

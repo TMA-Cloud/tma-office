@@ -243,6 +243,36 @@ pub(crate) fn meant_by(code: &BytesRef<'_>) -> Result<String, String> {
     Ok(resolve_predefined_entity(code).unwrap_or_default().into())
 }
 
+/// Calls `see` with every element and the names of those around it, outside the fallback copies Office writes for
+/// older readers and the looks it remembers but doesn't show.
+pub fn nested(xml: &[u8], mut see: impl FnMut(&[String], &BytesStart<'_>)) -> Result<(), String> {
+    let mut reader = Reader::from_reader(xml);
+    let (mut around, mut skipping): (Vec<String>, _) = (Vec::new(), 0usize);
+    loop {
+        match reader.read_event().map_err(|e| e.to_string())? {
+            Event::Start(e) => {
+                let name = e.local_name();
+                if skipping > 0 || matches!(name.as_ref(), "Fallback" | "hiddenFill" | "hiddenLine" | "hiddenEffects") {
+                    skipping += 1;
+                } else {
+                    see(&around, &e);
+                    around.push(name.as_ref().to_owned());
+                }
+            }
+            Event::Empty(e) if skipping == 0 => see(&around, &e),
+            Event::End(_) if skipping > 0 => skipping -= 1,
+            Event::End(_) => drop(around.pop()),
+            Event::Eof => return Ok(()),
+            _ => {}
+        }
+    }
+}
+
+/// Whether an attribute's value switches something on.
+pub fn is_on(value: Option<String>) -> bool {
+    matches!(value.as_deref(), Some("1" | "true" | "on"))
+}
+
 /// An attribute by its full name.
 pub fn attribute(element: &BytesStart<'_>, key: &str) -> Option<String> {
     attribute_where(element, |name| name == key)

@@ -4,6 +4,7 @@
 //! otherwise never be missed.
 
 mod contents;
+mod drawing;
 mod package;
 #[cfg(not(target_arch = "wasm32"))]
 mod sweep;
@@ -12,7 +13,8 @@ pub mod testing;
 mod verdict;
 
 pub use contents::{Contents, Look};
-pub use package::{Package, THEME_IMAGE, attribute, elements, font_names, letters, prefixed, text_of};
+pub use drawing::drawn;
+pub use package::{Package, THEME_IMAGE, attribute, elements, font_names, is_on, letters, nested, prefixed, text_of};
 pub use quick_xml::events::BytesStart;
 #[cfg(not(target_arch = "wasm32"))]
 pub use sweep::sweep;

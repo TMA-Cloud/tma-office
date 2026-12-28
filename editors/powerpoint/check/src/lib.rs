@@ -4,6 +4,7 @@
 //! pictures, tables or parts that would vanish make it view-only, so an editor gap never costs anyone work.
 
 mod boxes;
+mod looks;
 mod parts;
 
 use std::collections::BTreeSet;

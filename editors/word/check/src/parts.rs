@@ -2,10 +2,12 @@
 
 use office_package::{BytesStart, Contents, Look, Package, prefixed};
 
+use crate::looks;
+
 const FIELD: &str = "a field";
 
 /// Elements whose disappearance means content was lost, with the words a person would use.
-const COUNTED: [(&str, &str); 15] = [
+const COUNTED: [(&str, &str); 24] = [
     ("p", "a paragraph break"),
     ("tbl", "a table"),
     ("drawing", "a drawing"),
@@ -21,6 +23,16 @@ const COUNTED: [(&str, &str); 15] = [
     ("altChunk", "an inserted document"),
     ("subDoc", "a linked document"),
     ("contentPart", "ink"),
+    ("wsp", "a shape"),
+    // Short fields of old programs.
+    ("pgNum", FIELD),
+    ("dayShort", FIELD),
+    ("dayLong", FIELD),
+    ("monthShort", FIELD),
+    ("monthLong", FIELD),
+    ("yearShort", FIELD),
+    ("yearLong", FIELD),
+    ("ptab", "a tab"),
 ];
 
 const WORD: Look = Look {
@@ -39,6 +51,7 @@ const WORD: Look = Look {
 pub fn read(bytes: &[u8]) -> Result<Contents, String> {
     let package = Package::read(bytes)?;
     let mut contents = Contents::read(&package, &WORD)?;
+    looks::read(&package, WORD.stories, &mut contents)?;
     if package.of_kind("settings").is_some_and(|xml| String::from_utf8_lossy(xml).contains("<w:mailMerge")) {
         contents.add("the mail merge setup", 1);
     }

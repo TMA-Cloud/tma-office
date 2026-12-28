@@ -1,6 +1,8 @@
 //! What a PowerPoint package holds, for the comparison before and after a save.
 
-use office_package::{BytesStart, Contents, Look, Package, THEME_IMAGE, attribute, elements};
+use office_package::{BytesStart, Contents, Look, Package, THEME_IMAGE, attribute, elements, nested};
+
+use crate::looks::of_a_slide;
 
 /// Elements whose disappearance means content was lost, with the words a person would use.
 const COUNTED: [(&str, &str); 13] = [
@@ -52,7 +54,14 @@ pub fn read(bytes: &[u8]) -> Result<Contents, String> {
                     contents.add("the password against changes", 1);
                 }
             })?,
-            "slide" => transitions(xml, &mut contents)?,
+            "slide" => {
+                transitions(xml, &mut contents)?;
+                nested(xml, |around, element| {
+                    for (what, which) in of_a_slide(around, element) {
+                        contents.add_look(what, which);
+                    }
+                })?;
+            }
             "notesSlide" => {
                 contents.read_story(without_page_numbers(&String::from_utf8_lossy(xml)).as_bytes(), &NOTES)?;
             }
