@@ -1,7 +1,7 @@
 // What an editor asks the page or TMA Cloud for, apart from saving: another name, a new file, a print, a link.
 import { written } from './docx.mjs';
 import { editors, open } from './editors.mjs';
-import { drawn, expect, ready, save, test, watchDownloads } from './page.mjs';
+import { downloaded, drawn, expect, ready, save, test, watchDownloads } from './page.mjs';
 import { linked } from './pdf.mjs';
 
 const { word, excel, powerpoint, pdf } = editors;
@@ -64,6 +64,20 @@ test('AutoSave goes on after TMA Cloud refused a new file', async ({ page, cloud
   await word.focus(page);
   await word.change(page, 'More');
   await expect.poll(() => word.has(cloud.files.get('file').bytes, 'More'), { timeout: 45_000 }).toBe(true);
+});
+
+test('what is downloaded instead of a new file has the name typed for it', async ({ page, cloud }) => {
+  await watchDownloads(page);
+  await open(page, cloud, word);
+  await word.change(page, 'Mine');
+  await page.keyboard.press('F12');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox').fill('Invitation');
+  const { name, bytes } = await downloaded(page, () =>
+    dialog.getByRole('button', { name: 'Download instead' }).click(),
+  );
+  expect(name).toBe('Invitation.docx');
+  expect(word.has(bytes, 'Mine')).toBe(true);
 });
 
 test("PowerPoint's Save As writes a file PowerPoint opens", async ({ page, cloud }) => {

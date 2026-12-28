@@ -387,8 +387,8 @@ fn save_as_new(ticket: u64, bytes: Rc<Vec<u8>>, suggested: &str) {
                 send_next();
             }
             // Neither put the changes in TMA Cloud, so the document stays unsaved.
-            Answer::Download => {
-                download_copy(&full(&stem), &bytes);
+            Answer::Download(name) => {
+                download_copy(&full(if name.is_empty() { &stem } else { &name }), &bytes);
                 settle(ticket, Reply::Copied);
             }
             Answer::Cancel => settle(ticket, Reply::Cancelled(bytes)),

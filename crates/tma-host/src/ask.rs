@@ -10,7 +10,8 @@ use crate::page;
 pub enum Answer {
     /// Save to TMA Cloud under this name, without its extension.
     Save(String),
-    Download,
+    /// To this computer, under what stands in the field.
+    Download(String),
     Cancel,
 }
 
@@ -22,9 +23,10 @@ pub async fn ask_name(stem: &str, extension: &str) -> Answer {
             let _ = JsFuture::from(closed).await;
             let said = dialog.return_value();
             dialog.remove();
+            let name = name.value().trim().to_owned();
             match said.as_str() {
-                "save" => Answer::Save(name.value().trim().to_owned()),
-                "download" => Answer::Download,
+                "save" => Answer::Save(name),
+                "download" => Answer::Download(name),
                 _ => Answer::Cancel,
             }
         }
