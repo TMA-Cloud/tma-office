@@ -1,6 +1,6 @@
 //! Looks and settings DeckCraft doesn't keep, each put into a small presentation and saved by it.
 
-use office_package::testing::rewritten;
+use office_package::testing::{rewritten, with_parts};
 
 use super::*;
 
@@ -51,4 +51,20 @@ fn each_look_a_save_drops_is_named() {
     // Microsoft's own templates have this.
     let private = r#"<p:presentation removePersonalInfoOnSave="1" "#;
     assert_eq!(check("ppt/presentation.xml", "<p:presentation ", private), Vec::<String>::new());
+}
+
+#[test]
+fn what_belongs_to_an_add_in_is_named() {
+    let cases = [
+        ("2011/relationships/webextension", "<webextension/>", "the data of an add-in"),
+        ("2006/relationships/ui/extensibility", "<customUI/>", "a custom ribbon"),
+    ];
+    for (kind, part, lost) in cases {
+        let link = format!(
+            r#"<Relationship Id="rX" Type="http://schemas.microsoft.com/office/{kind}" Target="/more.xml"/></Relationships>"#
+        );
+        let linked = rewritten(&plain(), &[("_rels/.rels", "</Relationships>", &link)]).unwrap();
+        let checked = safe_to_edit("a.pptx", &with_parts(&linked, &[("more.xml", part)]).unwrap());
+        assert_eq!(checked, Err(Unsafe::Loses(vec![lost.into()])));
+    }
 }

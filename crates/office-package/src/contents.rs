@@ -6,7 +6,7 @@ use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 
 use crate::Package;
-use crate::package::meant_by;
+use crate::package::{meant_by, text_of};
 
 /// Where one format keeps what a person would miss.
 pub struct Look {
@@ -20,6 +20,10 @@ pub struct Look {
     /// [`Package::kind`] says, with the words for one.
     pub parts: &'static [(&'static str, &'static str)],
 }
+
+/// What someone fills in about the file itself. When it was made and in which language is left out: programs write
+/// that by themselves.
+const PROPERTIES: [&str; 4] = ["category", "contentStatus", "Manager", "HyperlinkBase"];
 
 /// The kinds of part that are pictures, sounds and films.
 const MEDIA: [&str; 5] = ["image", "hdphoto", "audio", "video", "media"];
@@ -54,8 +58,22 @@ impl Contents {
             if look.stories.contains(&kind) {
                 out.read_story(data, look)?;
             }
+            if matches!(kind, "core-properties" | "extended-properties") {
+                out.add_properties(data);
+            }
         }
         Ok(out)
+    }
+
+    fn add_properties(&mut self, xml: &[u8]) {
+        for property in PROPERTIES {
+            // What a damaged part says after the damage no program shows.
+            let _ = text_of(xml, property, &[property], &[], |_, value| {
+                if !value.trim().is_empty() {
+                    self.add_look("a property of the file", format!("{property}: {value}"));
+                }
+            });
+        }
     }
 
     /// Counts text and elements, skipping the fallback copies Office writes for older readers.
@@ -179,6 +197,20 @@ mod tests {
         let signed = read(&parts);
         assert_eq!(signed.missing_from(&signed), ["the digital signature"]);
         assert!(read(&parts[..2]).missing_from(&signed).is_empty());
+    }
+
+    #[test]
+    fn a_property_someone_filled_in_counts_and_one_a_program_wrote_does_not() {
+        let root = r#"<R><Relationship Id="r1" Type="x/officeDocument" Target="a.xml"/><Relationship Id="r2" Type="x/core-properties" Target="core.xml"/></R>"#;
+        let read = |core: &str| {
+            let parts = [("_rels/.rels", root), ("a.xml", "<a/>"), ("core.xml", core)];
+            Contents::read(&Package::read(&crate::testing::zipped(&parts).unwrap()).unwrap(), &LOOK).unwrap()
+        };
+        let empty = read("<c/>");
+        let ours = read("<c><cp:contentStatus>Draft</cp:contentStatus></c>");
+        assert_eq!(ours.missing_from(&empty), ["a property of the file"]);
+        let theirs = read("<c><cp:category></cp:category><cp:contentStatus/><dc:language>en-US</dc:language></c>");
+        assert!(theirs.missing_from(&empty).is_empty());
     }
 
     #[test]

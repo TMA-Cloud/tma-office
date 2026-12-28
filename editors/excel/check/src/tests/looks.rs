@@ -149,3 +149,38 @@ fn a_sheets_name_for_its_macros_counts_only_with_macros() {
     assert_eq!(looks("xl/other.bin"), Ok(()));
     assert_eq!(looks("xl/vbaProject.bin"), Err(Unsafe::Loses(vec!["the links between macros and sheets".into()])));
 }
+
+/// What the check says when the sheet, or else the workbook, links to one more part of a kind.
+fn linked(by_the_sheet: bool, kind: &str, part: &str) -> Vec<String> {
+    let link = format!(
+        r#"<Relationship Id="rX" Type="http://schemas.microsoft.com/office/{kind}" Target="/xl/more.xml"/></Relationships>"#
+    );
+    let of_the_sheet =
+        format!(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{link}"#);
+    let (book, more) = if by_the_sheet {
+        (plain(), vec![("xl/more.xml", part), ("xl/worksheets/_rels/sheet1.xml.rels", of_the_sheet.as_str())])
+    } else {
+        let of_the_book = ("xl/_rels/workbook.xml.rels", "</Relationships>", link.as_str());
+        (rewritten(&plain(), &[of_the_book]).unwrap(), vec![("xl/more.xml", part)])
+    };
+    match safe_to_edit("a.xlsx", &with_parts(&book, &more).unwrap()) {
+        Ok(()) => Vec::new(),
+        Err(Unsafe::Loses(what)) => what,
+        Err(other) => panic!("{other:?}: {kind}"),
+    }
+}
+
+#[test]
+fn parts_nobody_sees_on_the_sheet_are_named_too() {
+    let cases = [
+        (true, "2006/relationships/customProperty", "<data/>", "the data of an add-in"),
+        (true, "2019/04/relationships/namedSheetView", "<namedSheetViews/>", "a sheet view"),
+        (false, "2023/09/relationships/Python", "<python/>", "the Python code"),
+        (false, "2006/relationships/revisionHeaders", "<headers/>", "the history of changes"),
+    ];
+    for (by_the_sheet, kind, part, lost) in cases {
+        assert_eq!(linked(by_the_sheet, kind, part), [lost], "{kind}");
+    }
+    // Excel works these values out again when it opens the file.
+    assert_eq!(linked(false, "2006/relationships/volatileDependencies", "<volTypes/>"), Vec::<String>::new());
+}

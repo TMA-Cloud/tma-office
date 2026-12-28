@@ -36,6 +36,8 @@ const POWERPOINT: Look = Look {
         ("diagramData", "a SmartArt graphic"),
         ("control", "an ActiveX control"),
         ("font", "an embedded font"),
+        ("webextension", "the data of an add-in"),
+        ("extensibility", "a custom ribbon"),
         // A slide may have it as its background.
         (THEME_IMAGE, "a picture"),
     ],
