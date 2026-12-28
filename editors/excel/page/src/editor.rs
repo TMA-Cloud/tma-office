@@ -15,7 +15,7 @@ use gridcraft_engine::model::Workbook;
 use gridcraft_engine::{DocState, Session, io};
 use gridcraft_ui_egui::i18n::Language;
 use gridcraft_ui_egui::{Inbox, Services, SheetApp, framework, theme};
-use tma_host::store::{self, Reply};
+use tma_host::store::{self, Offer, Reply};
 use tma_host::{Access, browser, page};
 
 use crate::prefs::Settings;
@@ -173,13 +173,15 @@ impl Excel {
         let workbook = doc.wb.clone();
         let bytes = io::save_bytes(&workbook, &name).map_err(|e| e.to_string())?;
         self.tickets += 1;
-        match store::offer(self.tickets, Some(&name), bytes, save_as) {
-            Ok(()) => self.sent.push((self.tickets, workbook)),
-            Err(bytes) => {
-                store::download_copy(&name, &bytes);
-                if let Some(doc) = self.app.session.active_mut() {
-                    doc.saved = workbook;
-                }
+        let offer = Offer::new(self.tickets, name, bytes, save_as);
+        if self.doc().is_some() {
+            store::offer(offer);
+            self.sent.push((self.tickets, workbook));
+        } else {
+            store::download_other(offer);
+            store::take_reply(self.tickets);
+            if let Some(doc) = self.app.session.active_mut() {
+                doc.saved = workbook;
             }
         }
         Ok(())

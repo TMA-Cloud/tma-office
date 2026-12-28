@@ -20,6 +20,10 @@ pub async fn run() {
 }
 
 fn harm(name: &str, bytes: &[u8]) -> Option<String> {
+    // GridCraft reads no more of it.
+    if name.to_lowercase().ends_with(".ods") {
+        return Some("Only the values of an ods file are shown here, not its formulas or formatting.".into());
+    }
     if !excel_check::is_workbook(name) {
         return Some("This kind of file can be read here, but not written.".into());
     }

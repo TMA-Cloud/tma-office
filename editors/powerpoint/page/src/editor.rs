@@ -18,6 +18,7 @@ use deckcraft_ui_egui::{Brightness, Platform, SlideApp, i18n, os_window};
 use editor_shell::{Document, Editor, waker};
 use office_fonts::Font;
 use serde_json::json;
+use tma_host::plan::{OpenNames, Whose};
 use tma_host::{Access, page};
 
 use crate::cloud_files::CloudFiles;
@@ -91,6 +92,17 @@ impl PowerPoint {
         self.app.session.active().filter(|doc| doc.uid == self.ours)
     }
 
+    /// DeckCraft saves one without a name in a format only it opens. A name no other has also keeps the saves of
+    /// two apart.
+    fn name_others(&mut self) {
+        let session = &mut self.app.session;
+        let taken: Vec<String> = session.documents().iter().filter_map(|doc| doc.path.clone()).collect();
+        let Some(doc) = session.active_mut().filter(|doc| doc.uid != self.ours && doc.path.is_none()) else { return };
+        let title = doc.title();
+        let names = (1..).map(|n| if n == 1 { format!("{title}.pptx") } else { format!("{title} ({n}).pptx") });
+        doc.path = names.into_iter().find(|name| !taken.contains(name));
+    }
+
     fn store_settings(&mut self) {
         // TMA Cloud names the author at every visit.
         let prefs = Prefs { author: String::new(), ..self.app.session.prefs.clone() };
@@ -122,6 +134,22 @@ impl Editor for PowerPoint {
         Some(self.name.clone())
     }
 
+    /// DeckCraft also saves a presentation behind this one, when that is closed.
+    fn saved_ours(&mut self, name: &str, save_as: bool) -> bool {
+        let in_front = self.doc().is_some();
+        let named = |ours: bool| -> Vec<String> {
+            let docs = self.app.session.documents().iter().filter(|doc| (doc.uid == self.ours) == ours);
+            docs.map(|doc| format!("{}.pptx", doc.title())).collect()
+        };
+        let open = OpenNames {
+            ours: named(true).pop().unwrap_or_default(),
+            others: named(false),
+            // Only the one from TMA Cloud has a file to save over.
+            in_front: Some(!save_as || in_front),
+        };
+        open.whose(name) == Whose::Ours
+    }
+
     fn set_name(&mut self, name: &str) {
         (self.name, self.path) = (name.to_owned(), name.to_owned());
         let ours = self.ours;
@@ -134,6 +162,10 @@ impl Editor for PowerPoint {
         self.doc().is_some_and(DocState::is_dirty)
     }
 
+    fn has_switch(&self) -> bool {
+        false
+    }
+
     fn dirty(&self) -> bool {
         self.app.session.documents().iter().any(DocState::is_dirty)
     }
@@ -143,7 +175,9 @@ impl Editor for PowerPoint {
     }
 
     fn save_as(&mut self, _ctx: &egui::Context) -> Result<(), String> {
-        self.app.run("file.saveAs", json!({"format": "pptx"})).map(|_| ())
+        // Its command of that name writes DeckCraft's own format, which nothing else opens.
+        self.app.save_as_dialog("pptx");
+        Ok(())
     }
 
     fn revert(&mut self) {
@@ -163,6 +197,11 @@ impl Editor for PowerPoint {
     }
 
     fn input(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        let save_as = |event: &egui::Event| matches!(event, egui::Event::Key { key: egui::Key::S, pressed: true, modifiers, .. } if modifiers.command && modifiers.shift);
+        if raw.events.iter().any(save_as) {
+            raw.events.retain(|event| !save_as(event));
+            self.app.save_as_dialog("pptx");
+        }
         self.follow_theme(ctx);
         self.fonts.follow(ctx, &raw.events);
         self.app.raw_input_hook(ctx, raw);
@@ -175,6 +214,7 @@ impl Editor for PowerPoint {
             draw_again(doc);
         }
         self.app.logic(ctx);
+        self.name_others();
         self.store_settings();
     }
 
