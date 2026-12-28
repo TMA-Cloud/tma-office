@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 
 use sha2::Digest as _;
 
@@ -10,39 +11,53 @@ use crate::Outcome;
 const LIST: &str = include_str!("../downloads.tsv");
 pub const FOLDER: &str = "target/data";
 
+/// GitHub refuses many requests at once, so what is still missing is asked for again after a while.
+const ROUNDS: u64 = 8;
+
+struct Download {
+    file: PathBuf,
+    sha256: &'static str,
+    url: &'static str,
+}
+
 pub fn fetch() -> Outcome {
     let mut missing = Vec::new();
     for line in LIST.lines().filter(|line| !line.starts_with('#')) {
         let [file, sha256, url] = line.split('\t').collect::<Vec<_>>()[..] else {
             return Err(format!("downloads.tsv: not three columns: {line}"));
         };
-        let file = Path::new(FOLDER).join(file);
-        if !matches(&file, sha256) {
-            missing.push((file, sha256, url));
+        missing.push(Download { file: Path::new(FOLDER).join(file), sha256, url });
+    }
+    missing.retain(|d| !matches(&d.file, d.sha256));
+    for round in 0..ROUNDS {
+        if missing.is_empty() {
+            return Ok(());
         }
+        std::thread::sleep(Duration::from_secs(15 * round));
+        println!("Downloading {} files into {FOLDER}/", missing.len());
+        download(&missing)?;
+        for d in &missing {
+            if matches(&partial(&d.file), d.sha256) {
+                std::fs::rename(partial(&d.file), &d.file).map_err(|e| format!("{}: {e}", d.file.display()))?;
+            }
+        }
+        missing.retain(|d| !matches(&d.file, d.sha256));
     }
-    if missing.is_empty() {
-        return Ok(());
+    match missing.first() {
+        Some(d) => Err(format!("{} can't be had, or is not the file downloads.tsv lists", d.url)),
+        None => Ok(()),
     }
-    println!("Downloading {} files into {FOLDER}/", missing.len());
-    // One curl for all of them, so they share connections.
+}
+
+/// One curl for all of them, so they share connections. What it couldn't get stays missing.
+fn download(files: &[Download]) -> Outcome {
     let mut curl = Command::new("curl");
-    curl.args(["--fail", "--silent", "--show-error", "--location", "--parallel", "--create-dirs"]);
-    // GitHub refuses a burst of requests, and may ask to come back much later than a build can wait.
-    curl.args(["--parallel-max", "8", "--retry", "6", "--retry-max-time", "180", "--max-time", "300"]);
-    for (file, _, url) in &missing {
-        curl.arg("--output").arg(partial(file)).arg(url);
+    curl.args(["--fail", "--silent", "--show-error", "--location", "--create-dirs", "--max-time", "300"]);
+    curl.args(["--parallel", "--parallel-max", "6"]);
+    for d in files {
+        curl.arg("--output").arg(partial(&d.file)).arg(d.url);
     }
-    if !curl.status().map_err(|e| format!("curl: {e}"))?.success() {
-        return Err("curl could not download every file".into());
-    }
-    for (file, sha256, url) in &missing {
-        if !matches(&partial(file), sha256) {
-            return Err(format!("{url} is not the file downloads.tsv lists"));
-        }
-        std::fs::rename(partial(file), file).map_err(|e| format!("{}: {e}", file.display()))?;
-    }
-    Ok(())
+    curl.status().map(|_| ()).map_err(|e| format!("curl: {e}"))
 }
 
 fn partial(file: &Path) -> PathBuf {
