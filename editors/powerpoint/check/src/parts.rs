@@ -21,7 +21,8 @@ const COUNTED: [(&str, &str); 13] = [
 
 const POWERPOINT: Look = Look {
     is_story,
-    text: &["t"],
+    // The older comments have theirs in `text`.
+    text: &["t", "text"],
     named,
     parts: &[
         ("slide", "a slide"),
@@ -100,7 +101,7 @@ fn named(element: &BytesStart<'_>) -> Option<&'static str> {
 }
 
 /// Parts that hold what a person reads.
-fn is_story(name: &str) -> bool {
+fn is_story(name: &str, _kind: &str) -> bool {
     ["ppt/slides/", "ppt/comments/"].iter().any(|folder| name.starts_with(folder)) && name.ends_with(".xml")
 }
 

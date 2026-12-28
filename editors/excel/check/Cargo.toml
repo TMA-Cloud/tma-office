@@ -12,3 +12,6 @@ workspace = true
 [dependencies]
 gridcraft-engine = { workspace = true }
 office-package = { workspace = true }
+
+[dev-dependencies]
+office-package = { workspace = true, features = ["testing"] }

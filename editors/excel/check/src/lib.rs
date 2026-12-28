@@ -25,12 +25,14 @@ pub fn safe_to_edit(name: &str, bytes: &[u8]) -> Result<(), Unsafe> {
     if !is_workbook(name) {
         return Err(Unsafe::Unreadable("not an .xlsx, .xlsm, .xltx or .xltm file".into()));
     }
-    let before = parts::read(bytes).map_err(Unsafe::Unreadable)?;
-    let (workbook, _) = io::open_bytes(name, bytes).map_err(|e| Unsafe::Unreadable(e.to_string()))?;
-    let saved = io::save_bytes(&workbook, name).map_err(|e| Unsafe::CannotSave(e.to_string()))?;
-    let after = parts::read(&saved).map_err(Unsafe::CannotSave)?;
-    let lost = before.missing_from(&after);
-    if lost.is_empty() { Ok(()) } else { Err(Unsafe::Loses(lost)) }
+    compare(bytes, || {
+        let (workbook, _) = io::open_bytes(name, bytes).map_err(|e| Unsafe::Unreadable(e.to_string()))?;
+        io::save_bytes(&workbook, name).map_err(|e| Unsafe::CannotSave(e.to_string()))
+    })
+}
+
+fn compare(before: &[u8], save: impl FnOnce() -> Result<Vec<u8>, Unsafe>) -> Result<(), Unsafe> {
+    office_package::compare(before, save, parts::read, parts::Workbook::missing_from)
 }
 
 /// Whether GridCraft can open it; a workbook with a password counts, as the editor asks for it.
@@ -62,3 +64,6 @@ pub fn letters(name: &str, bytes: &[u8]) -> BTreeSet<char> {
 pub fn opens_again(name: &str, bytes: &[u8]) -> Result<(), String> {
     io::open_bytes(name, bytes).map(|_| ()).map_err(|e| e.to_string())
 }
+
+#[cfg(test)]
+mod tests;

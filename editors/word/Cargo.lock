@@ -8087,8 +8087,11 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 name = "word-check"
 version = "0.1.0"
 dependencies = [
+ "craft-doc-binary",
+ "craft-wordmodel",
  "office-package",
  "wordcraft-doc",
+ "wordcraft-docbin",
  "wordcraft-docx",
 ]
 
@@ -8139,6 +8142,7 @@ dependencies = [
  "console_log",
  "js-sys",
  "log",
+ "office-package",
  "tma-host",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -8146,8 +8150,6 @@ dependencies = [
  "word-check",
  "word-fonts",
  "wordcraft-doc",
- "wordcraft-docbin",
- "wordcraft-docx",
  "wordcraft-layout",
  "wordcraft-render",
 ]

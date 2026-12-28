@@ -1,11 +1,11 @@
 //! What a Word package holds, for the comparison before and after a save.
 
-use office_package::{BytesStart, Contents, Look, Package, attribute};
+use office_package::{BytesStart, Contents, Look, Package, prefixed};
 
 const FIELD: &str = "a field";
 
 /// Elements whose disappearance means content was lost, with the words a person would use.
-const COUNTED: [(&str, &str); 11] = [
+const COUNTED: [(&str, &str); 14] = [
     ("tbl", "a table"),
     ("drawing", "a drawing"),
     ("pict", "a drawing"),
@@ -17,6 +17,9 @@ const COUNTED: [(&str, &str); 11] = [
     ("endnoteReference", "an endnote"),
     ("commentReference", "a comment"),
     ("hyperlink", "a link"),
+    ("altChunk", "an inserted document"),
+    ("subDoc", "a linked document"),
+    ("contentPart", "ink"),
 ];
 
 const WORD: Look = Look {
@@ -46,19 +49,15 @@ fn named(element: &BytesStart<'_>) -> Option<&'static str> {
     let name = element.local_name();
     // The long form of a field; WordCraft writes a short one this way too.
     if name.as_ref() == "fldChar" {
-        return (attribute(element, "w:fldCharType").as_deref() == Some("begin")).then_some(FIELD);
+        return (prefixed(element, "fldCharType").as_deref() == Some("begin")).then_some(FIELD);
     }
     COUNTED.iter().find(|(n, _)| *n == name.as_ref()).map(|(_, what)| *what)
 }
 
-/// Parts that hold text a person reads.
-fn is_story(name: &str) -> bool {
-    let Some(file) = name.strip_prefix("word/").filter(|f| f.ends_with(".xml")) else { return false };
-    ["document", "header", "footer", "footnotes", "endnotes", "comments"].iter().any(|s| {
-        file.strip_prefix(s)
-            .and_then(|rest| rest.strip_suffix(".xml"))
-            .is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
-    })
+/// Parts that hold text a person reads, wherever the program that wrote them put them.
+fn is_story(name: &str, kind: &str) -> bool {
+    const STORIES: [&str; 6] = ["officeDocument", "header", "footer", "footnotes", "endnotes", "comments"];
+    STORIES.contains(&kind) && name.ends_with(".xml")
 }
 
 #[cfg(test)]

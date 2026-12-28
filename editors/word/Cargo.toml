@@ -28,6 +28,8 @@ wordcraft-engine = { git = "https://github.com/storytold/wordcraft", rev = "27e6
 wordcraft-ui-egui = { git = "https://github.com/storytold/wordcraft", rev = "27e60b50c7011196d63794f72514d04bb61981da" }
 # The commit WordCraft itself names.
 craft = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", default-features = false }
+craft-doc-binary = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
+craft-wordmodel = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
 egui = "0.37"
 eframe = { version = "0.37", default-features = false }
 

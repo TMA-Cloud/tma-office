@@ -1,6 +1,7 @@
 //! What an Excel package holds, for the comparison before and after a save.
 
 mod cells;
+mod runs;
 
 use office_package::{BytesStart, Contents, Look, Package};
 
@@ -35,7 +36,7 @@ const EXCEL: Look = Look {
 };
 
 /// Elements whose disappearance means content was lost, with the words a person would use.
-const COUNTED: [(&str, &str); 12] = [
+const COUNTED: [(&str, &str); 13] = [
     ("pic", "a picture"),
     ("sp", "a shape"),
     ("cxnSp", "a shape"),
@@ -48,6 +49,7 @@ const COUNTED: [(&str, &str); 12] = [
     ("dataValidation", "a rule for what a cell accepts"),
     ("sparkline", "a sparkline"),
     ("autoFilter", "a filter"),
+    ("scenario", "a What-If scenario"),
 ];
 
 fn named(element: &BytesStart<'_>) -> Option<&'static str> {
@@ -56,7 +58,7 @@ fn named(element: &BytesStart<'_>) -> Option<&'static str> {
 }
 
 /// Parts whose text and elements count as they are; [`cells`] reads the sheets.
-fn is_story(name: &str) -> bool {
+fn is_story(name: &str, _kind: &str) -> bool {
     ["xl/drawings/", "xl/comments", "xl/threadedComments/"].iter().any(|folder| name.starts_with(folder))
         && name.ends_with(".xml")
 }

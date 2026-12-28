@@ -10,8 +10,13 @@ description = "Decides whether WordCraft can save a document without losing part
 workspace = true
 
 [dependencies]
+wordcraft-doc = { workspace = true }
+wordcraft-docbin = { workspace = true }
 wordcraft-docx = { workspace = true }
 office-package = { workspace = true }
 
 [dev-dependencies]
-wordcraft-doc = { workspace = true }
+office-package = { workspace = true, features = ["testing"] }
+# These write the old .doc for a test.
+craft-doc-binary = { workspace = true }
+craft-wordmodel = { workspace = true }

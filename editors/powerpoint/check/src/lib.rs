@@ -8,8 +8,8 @@ mod parts;
 use std::collections::BTreeSet;
 
 use deckcraft_engine::cmd::file;
-use office_package::Package;
 pub use office_package::Unsafe;
+use office_package::{Contents, Package};
 
 /// The files DeckCraft can write as they are; it reads more. It keeps no macros, so no `.pptm`.
 const WRITTEN: [&str; 3] = ["pptx", "potx", "ppsx"];
@@ -24,16 +24,17 @@ pub fn safe_to_edit(name: &str, bytes: &[u8]) -> Result<(), Unsafe> {
     if !is_presentation(name) {
         return Err(Unsafe::Unreadable("not a .pptx, .potx or .ppsx file".into()));
     }
-    let before = parts::read(bytes).map_err(Unsafe::Unreadable)?;
-    let (presentation, damage) = file::open_checked(name, bytes).map_err(|e| Unsafe::Unreadable(e.to_string()))?;
-    if !damage.slides.is_empty() {
-        return Err(Unsafe::Loses(vec!["a slide".into()]));
-    }
-    let saved =
-        file::save_bytes(&presentation, file::format_for_path(name)).map_err(|e| Unsafe::CannotSave(e.to_string()))?;
-    let after = parts::read(&saved).map_err(Unsafe::CannotSave)?;
-    let lost = before.missing_from(&after);
-    if lost.is_empty() { Ok(()) } else { Err(Unsafe::Loses(lost)) }
+    compare(bytes, || {
+        let (presentation, damage) = file::open_checked(name, bytes).map_err(|e| Unsafe::Unreadable(e.to_string()))?;
+        if !damage.slides.is_empty() {
+            return Err(Unsafe::Loses(vec!["a slide".into()]));
+        }
+        file::save_bytes(&presentation, file::format_for_path(name)).map_err(|e| Unsafe::CannotSave(e.to_string()))
+    })
+}
+
+fn compare(before: &[u8], save: impl FnOnce() -> Result<Vec<u8>, Unsafe>) -> Result<(), Unsafe> {
+    office_package::compare(before, save, parts::read, Contents::missing_from)
 }
 
 /// Whether DeckCraft can open these bytes; also asked of a save before it replaces the stored file.
@@ -55,3 +56,6 @@ pub fn letters(name: &str, bytes: &[u8]) -> BTreeSet<char> {
     let outline = file::save_bytes(&presentation, "outline").unwrap_or_default();
     String::from_utf8_lossy(&outline).chars().filter(|c| !c.is_ascii()).collect()
 }
+
+#[cfg(test)]
+mod tests;
