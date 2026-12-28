@@ -152,6 +152,13 @@ jobs:
         with:
           images: ${{ needs.version.outputs.image }}
 
+      # Fonts and dictionaries; the build checks each file's SHA-256.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/data
+          key: data-${{ hashFiles('xtask/downloads.tsv') }}
+          restore-keys: data-
+
       # Pushed by digest only: nobody pulls it until the publish job gives it tags.
       - name: Build and push the image
         id: build
@@ -163,7 +170,7 @@ jobs:
           outputs: type=image,name=${{ needs.version.outputs.image }},push-by-digest=true,name-canonical=true,push=true
           build-args: |
             VERSION=${{ needs.version.outputs.version }}
-          # No layer cache: a published image must not be built from a shared cache.
+          # No layer cache: a published image must not be built from a shared cache of what can't be checked.
 
       - name: Try the image
         env:
