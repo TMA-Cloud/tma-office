@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { drawn, expect, MIXED, ready, save, test, typeAtOnce } from './page.mjs';
+import { AUTOSAVE, drawn, expect, inOrder, MIXED, ready, save, test, typeAtOnce } from './page.mjs';
 import { pptx, slideText } from './pptx.mjs';
 
 test.beforeEach(({ cloud }) => {
@@ -19,7 +19,8 @@ async function focus(page) {
   await drawn(page);
 }
 
-const saved = (cloud) => slideText(cloud.saves.at(-1).bytes);
+/** The text of the last save; none before the first. */
+const saved = (cloud) => (cloud.saves.length ? slideText(cloud.saves.at(-1).bytes) : null);
 
 test('changed text is saved, by hand and by itself', async ({ page, cloud }) => {
   await open(page, cloud);
@@ -28,21 +29,18 @@ test('changed text is saved, by hand and by itself', async ({ page, cloud }) => 
   await drawn(page);
   await save(page);
   await expect(page.locator('#notice')).toContainText('Saved to TMA Cloud');
-  expect(cloud.saves[0].baseVersion).toBe(1);
   expect(saved(cloud)).toBe('Hello world');
 
   await page.keyboard.type('!');
-  await expect.poll(() => cloud.saves.length, { timeout: 20_000 }).toBe(2);
-  expect(cloud.saves[1].baseVersion).toBe(2);
-  expect(saved(cloud)).toBe('Hello world!');
+  await expect.poll(() => saved(cloud), AUTOSAVE).toBe('Hello world!');
+  inOrder(cloud);
 });
 
 test('letters that come faster than the page draws keep their order', async ({ page, cloud }) => {
   await open(page, cloud);
   await page.keyboard.press('End');
   await typeAtOnce(page, MIXED);
-  await expect.poll(() => cloud.saves.length, { timeout: 20_000 }).toBe(1);
-  expect(saved(cloud)).toBe(`Hello${MIXED}`);
+  await expect.poll(() => saved(cloud), AUTOSAVE).toBe(`Hello${MIXED}`);
 });
 
 test('a ppt file is shown and can be saved as a pptx', async ({ page, cloud }) => {

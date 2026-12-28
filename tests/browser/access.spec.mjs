@@ -1,6 +1,6 @@
 // Who may change a document, and what a page does when that ends.
 import { editors, open } from './editors.mjs';
-import { downloaded, expect, save, test, watchDownloads } from './page.mjs';
+import { AUTOSAVE, downloaded, drawn, expect, save, test, watchDownloads } from './page.mjs';
 
 const { word, excel, powerpoint } = editors;
 const notice = (page) => page.locator('#notice');
@@ -70,15 +70,18 @@ test('after signing in again the changes are saved', async ({ page, cloud }) => 
 
 test('changes are saved when the tab is left', async ({ page, cloud }) => {
   await open(page, cloud, word);
+  const saved = (text) => word.has(cloud.files.get('file').bytes, text);
+  await word.change(page, 'First');
+  await expect.poll(() => saved('First'), AUTOSAVE).toBe(true);
+  // AutoSave now waits half a minute.
   await word.change(page, 'Mine');
-  await page.waitForTimeout(500);
-  expect(cloud.saves, 'AutoSave waits for a pause').toEqual([]);
+  await drawn(page);
+  expect(saved('Mine')).toBe(false);
   await page.evaluate(() => {
     Object.defineProperty(document, 'hidden', { value: true });
     document.dispatchEvent(new Event('visibilitychange'));
   });
-  await expect.poll(() => cloud.saves.length, { timeout: 2000 }).toBe(1);
-  expect(word.has(cloud.saves[0].bytes, 'Mine')).toBe(true);
+  await expect.poll(() => saved('Mine'), { timeout: 10_000 }).toBe(true);
 });
 
 test('the lock is kept while the page is open, and given back', async ({ page, cloud }) => {
@@ -105,9 +108,9 @@ test('a save right before the page got its lock is no conflict', async ({ page, 
   await open(page, cloud, word);
   await word.change(page, 'Mine');
   await save(page);
-  await expect.poll(() => cloud.saves.length).toBe(1);
+  await expect.poll(() => word.has(cloud.files.get('file').bytes, 'Mine')).toBe(true);
   expect(cloud.saves[0].baseVersion).toBe(2);
-  expect(word.has(cloud.saves[0].bytes, 'Theirs'), 'what they saved is still there').toBe(true);
+  expect(word.has(cloud.files.get('file').bytes, 'Theirs'), 'what they saved is still there').toBe(true);
 });
 
 test('someone who takes over the document is noticed before a save', async ({ page, cloud }) => {

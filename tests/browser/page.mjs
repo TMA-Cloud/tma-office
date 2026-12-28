@@ -28,6 +28,19 @@ export async function drawn(page) {
   });
 }
 
+/** Turns AutoSave off for a test that is only about saving by hand: on a slow machine it may come first. */
+export const noAutosave = (page) =>
+  page.addInitScript(() => {
+    if (location.protocol.startsWith('http')) localStorage.setItem('tma-office.autosave', 'off');
+  });
+
+/** Longer than AutoSave ever waits here: up to half a minute after the one before. */
+export const AUTOSAVE = { timeout: 60_000 };
+
+/** Expects that every save named the version the one before it made. */
+export const inOrder = (cloud) =>
+  expect(cloud.saves.map(({ baseVersion }) => baseVersion)).toEqual(cloud.saves.map((_, before) => before + 1));
+
 /** Saves by hand. */
 export const save = (page) => page.keyboard.press('ControlOrMeta+s');
 

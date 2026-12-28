@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { docx, rich, textOf } from './docx.mjs';
-import { expect, MIXED, ready, save, test, typeAtOnce } from './page.mjs';
+import { AUTOSAVE, expect, MIXED, noAutosave, ready, save, test, typeAtOnce } from './page.mjs';
 
 test.beforeEach(({ cloud }) => {
   cloud.add('letter', 'Letter.docx', docx('The first line of the letter', 'and the second one'));
@@ -15,7 +15,7 @@ async function edit(page, cloud, id = 'letter') {
   await page.mouse.click(width / 2, height * 0.6);
 }
 
-const lastText = (cloud) => textOf(cloud.saves.at(-1).bytes).join('\n');
+const lastText = (cloud) => (cloud.saves.length ? textOf(cloud.saves.at(-1).bytes).join('\n') : '');
 
 test('a document can be read and searched, but not changed @phone', async ({ page, cloud }) => {
   await page.goto(`${cloud.url}/office/word/view/?file=letter`);
@@ -102,6 +102,7 @@ test('copied and found text is what the page shows', async ({ page, cloud }) => 
 });
 
 test('typed words are saved over the version that was opened', async ({ page, cloud }) => {
+  await noAutosave(page);
   await edit(page, cloud);
   await page.keyboard.type('Typed here. ');
   await save(page);
@@ -121,15 +122,13 @@ test('typed words are saved over the version that was opened', async ({ page, cl
 test('letters that come faster than the page draws keep their order', async ({ page, cloud }) => {
   await edit(page, cloud);
   await typeAtOnce(page, MIXED);
-  await expect.poll(() => cloud.saves.length, { timeout: 20_000 }).toBe(1);
-  expect(lastText(cloud)).toContain(MIXED);
+  await expect.poll(() => lastText(cloud), AUTOSAVE).toContain(MIXED);
 });
 
 test('a pause in typing saves by itself', async ({ page, cloud }) => {
   await edit(page, cloud);
   await page.keyboard.type('Nobody asked. ');
-  await expect.poll(() => cloud.saves.length, { timeout: 20_000 }).toBe(1);
-  expect(lastText(cloud)).toContain('Nobody asked.');
+  await expect.poll(() => lastText(cloud), AUTOSAVE).toContain('Nobody asked.');
 });
 
 test('a second window of the same person can only read', async ({ page, context, cloud }) => {
@@ -169,6 +168,5 @@ test('a phone types into the document @phone', async ({ page, cloud, isMobile })
   // The keyboard takes a moment to come up; nobody types before it has.
   await page.waitForTimeout(1000);
   await page.keyboard.type('From a phone. ');
-  await expect.poll(() => cloud.saves.length, { timeout: 20_000 }).toBe(1);
-  expect(lastText(cloud)).toContain('From a phone.');
+  await expect.poll(() => lastText(cloud), AUTOSAVE).toContain('From a phone.');
 });

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { drawn, expect, MIXED, ready, save, test, typeAtOnce } from './page.mjs';
+import { AUTOSAVE, drawn, expect, inOrder, MIXED, ready, save, test, typeAtOnce } from './page.mjs';
 import { cellsOf, xlsx } from './xlsx.mjs';
 
 const rows = [
@@ -21,7 +21,8 @@ async function open(page, cloud, id = 'budget') {
   await page.keyboard.press('ControlOrMeta+Home');
 }
 
-const saved = (cloud) => cellsOf(cloud.saves.at(-1).bytes);
+/** The cells of the last save; none before the first. */
+const saved = (cloud) => (cloud.saves.length ? cellsOf(cloud.saves.at(-1).bytes) : {});
 
 async function type(page, text) {
   await page.keyboard.type(text);
@@ -34,15 +35,13 @@ test('a changed cell is saved and formulas follow', async ({ page, cloud }) => {
   await type(page, '1000');
   await save(page);
   await expect(page.locator('#notice')).toContainText('Saved to TMA Cloud');
-  expect(cloud.saves[0].baseVersion).toBe(1);
   expect(saved(cloud)).toEqual({ A1: 'Rent', B1: '1000', A2: 'Food', B2: '350', A3: 'Total', B3: '=B1+B2' });
-  expect(cellsOf(cloud.saves[0].bytes, true).B3).toBe('1350');
+  expect(cellsOf(cloud.saves.at(-1).bytes, true).B3).toBe('1350');
 
-  // The next save names the version this one made, and comes by itself.
+  // The next save comes by itself.
   await type(page, '400');
-  await expect.poll(() => cloud.saves.length, { timeout: 20_000 }).toBe(2);
-  expect(cloud.saves[1].baseVersion).toBe(2);
-  expect(saved(cloud).B2).toBe('400');
+  await expect.poll(() => saved(cloud).B2, AUTOSAVE).toBe('400');
+  inOrder(cloud);
 });
 
 test('a second window can only read, until it saves a file of its own', async ({ page, context, cloud }) => {
@@ -117,8 +116,7 @@ test('letters that come faster than the page draws are all kept, in order', asyn
   await open(page, cloud);
   await typeAtOnce(page, `Rent and power ${MIXED}`);
   await page.keyboard.press('Enter');
-  await expect.poll(() => cloud.saves.length, { timeout: 20_000 }).toBe(1);
-  expect(saved(cloud).A1).toBe(`Rent and power ${MIXED}`);
+  await expect.poll(() => saved(cloud).A1, AUTOSAVE).toBe(`Rent and power ${MIXED}`);
 });
 
 test('a phone changes a cell @phone', async ({ page, cloud, isMobile }) => {
@@ -129,6 +127,5 @@ test('a phone changes a cell @phone', async ({ page, cloud, isMobile }) => {
   await page.touchscreen.tap(width / 2, height * 0.6);
   await page.waitForTimeout(1000);
   await type(page, 'From a phone');
-  await expect.poll(() => cloud.saves.length, { timeout: 20_000 }).toBe(1);
-  expect(Object.values(saved(cloud))).toContain('From a phone');
+  await expect.poll(() => Object.values(saved(cloud)), AUTOSAVE).toContain('From a phone');
 });

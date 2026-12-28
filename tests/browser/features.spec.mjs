@@ -1,7 +1,7 @@
 // What an editor asks the page or TMA Cloud for, apart from saving: another name, a new file, a print, a link.
 import { written } from './docx.mjs';
 import { editors, open } from './editors.mjs';
-import { downloaded, drawn, expect, ready, save, test, watchDownloads } from './page.mjs';
+import { AUTOSAVE, downloaded, drawn, expect, noAutosave, ready, save, test, watchDownloads } from './page.mjs';
 import { linked } from './pdf.mjs';
 
 const { word, excel, powerpoint, pdf } = editors;
@@ -35,6 +35,7 @@ test('a new name in the editor is the new name in TMA Cloud', async ({ page, clo
 });
 
 test('Save As goes on in the new file', async ({ page, cloud }) => {
+  await noAutosave(page);
   await open(page, cloud, word);
   await word.change(page, 'Mine');
   await page.keyboard.press('F12');
@@ -55,7 +56,7 @@ test('Save As goes on in the new file', async ({ page, cloud }) => {
 test('AutoSave goes on after TMA Cloud refused a new file', async ({ page, cloud }) => {
   await open(page, cloud, word);
   await word.change(page, 'Mine');
-  await expect.poll(() => cloud.saves.length, 'it is on').toBe(1);
+  await expect.poll(() => cloud.saves.length, 'it is on').toBeGreaterThan(0);
   cloud.refuseSaves = 400;
   await page.keyboard.press('F12');
   await page.getByRole('dialog').getByRole('textbox').press('Enter');
@@ -63,7 +64,7 @@ test('AutoSave goes on after TMA Cloud refused a new file', async ({ page, cloud
   cloud.refuseSaves = null;
   await word.focus(page);
   await word.change(page, 'More');
-  await expect.poll(() => word.has(cloud.files.get('file').bytes, 'More'), { timeout: 45_000 }).toBe(true);
+  await expect.poll(() => word.has(cloud.files.get('file').bytes, 'More'), AUTOSAVE).toBe(true);
 });
 
 test('what is downloaded instead of a new file has the name typed for it', async ({ page, cloud }) => {
@@ -89,7 +90,7 @@ test("PowerPoint's Save As writes a file PowerPoint opens", async ({ page, cloud
   await name.fill('Talk');
   await name.press('Enter');
   await expect(notice(page)).toContainText('Saved to TMA Cloud as Talk.pptx');
-  expect(powerpoint.has(cloud.saves[0].bytes, 'Mine')).toBe(true);
+  expect(powerpoint.has(cloud.saves.at(-1).bytes, 'Mine')).toBe(true);
 });
 
 /** Where a browser prints no PDF from a frame. */
