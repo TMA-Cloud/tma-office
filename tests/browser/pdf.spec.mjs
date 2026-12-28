@@ -29,11 +29,11 @@ test('a note is saved when asked, never by itself, and the original stays inside
 
 test('without the right to edit, a note is taken back', async ({ page, cloud }) => {
   cloud.profile = { ...cloud.profile, isSubUser: true, permissions: ['files.download'] };
-  await open(page, cloud);
-  await expect(page.locator('#notice')).toContainText('View only.');
+  const told = () => expect(page.locator('#notice')).toContainText('View only.', { timeout: 90_000 });
+  // A notice goes away by itself, so each is watched for from before it comes.
+  await Promise.all([told(), open(page, cloud)]);
   await expect(page.locator('#notice'), 'what comes next is a notice of its own').toBeHidden({ timeout: 20_000 });
-  await addNote(page, 'Mine');
-  await expect(page.locator('#notice')).toContainText('View only.');
+  await Promise.all([told(), addNote(page, 'Mine')]);
   await save(page);
   await page.waitForTimeout(1000);
   expect(cloud.saves).toHaveLength(0);

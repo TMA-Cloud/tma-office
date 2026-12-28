@@ -18,6 +18,8 @@ async function rename(page, name) {
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type(name);
   await page.keyboard.press('Enter');
+  // WordCraft ignores a click in the frame that closes the box.
+  await drawn(page);
 }
 
 test('a new name in the editor is the new name in TMA Cloud', async ({ page, cloud }) => {

@@ -54,8 +54,8 @@ test('a second window can only read, until it saves a file of its own', async ({
   });
   await expect(second.locator('#notice'), 'what comes next is a notice of its own').toBeHidden({ timeout: 20_000 });
   await open(second, cloud);
-  await type(second, 'Mine');
-  await expect(second.locator('#notice')).toContainText('View only.');
+  // A notice goes away by itself, so it is watched for from before it comes.
+  await Promise.all([expect(second.locator('#notice')).toContainText('View only.'), type(second, 'Mine')]);
   await save(second);
   const name = second.getByRole('dialog').getByRole('textbox');
   await name.fill('Copy');

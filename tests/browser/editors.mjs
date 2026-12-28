@@ -130,4 +130,6 @@ export const editors = {
 export async function open(page, cloud, editor, id = 'file') {
   await go(page, cloud, editor.path, id);
   await editor.focus(page);
+  // A click hands the keyboard to the page's text field a frame later.
+  await drawn(page);
 }

@@ -24,11 +24,11 @@ for (const [app, editor] of Object.entries({ excel, powerpoint })) {
   test(`without the right to edit, ${app} takes back what is typed`, async ({ page, cloud }) => {
     member(cloud, 'files.download');
     cloud.add('file', editor.name, editor.make());
-    await open(page, cloud, editor);
-    await expect(notice(page)).toContainText("View only. You don't have permission to edit files.");
+    const says = (text) => expect(notice(page)).toContainText(text, { timeout: 90_000 });
+    // A notice goes away by itself, so each is watched for from before it comes.
+    await Promise.all([says("View only. You don't have permission to edit files."), open(page, cloud, editor)]);
     await expect(notice(page)).toBeHidden();
-    await editor.change(page, 'Mine');
-    await expect(notice(page)).toContainText('View only.');
+    await Promise.all([says('View only.'), editor.change(page, 'Mine')]);
     // Long enough for AutoSave.
     await page.waitForTimeout(5000);
     expect(cloud.saves).toEqual([]);
