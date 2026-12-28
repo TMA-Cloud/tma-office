@@ -1,9 +1,9 @@
 //! Developer tasks:
 //!
 //! - `cargo xtask ci`: format, lint and test everything.
-//! - `cargo xtask check [part ...]`: lint and test all parts or those named: shared, word.
+//! - `cargo xtask check [part ...]`: lint and test all parts or those named: shared, word, excel, powerpoint, pdf.
 //! - `cargo xtask fmt [--check]`: rustfmt for Rust, Prettier for the rest.
-//! - `cargo xtask data`: download the fonts and dictionaries listed in `downloads.tsv`.
+//! - `cargo xtask data`: download the fonts, dictionaries and reading models listed in `downloads.tsv`.
 //! - `cargo xtask pages [--release] [part ...]`: build the pages into `dist/`, as the server serves them.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

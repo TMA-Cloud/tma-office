@@ -1,0 +1,66 @@
+[workspace]
+resolver = "3"
+members = ["ocr", "page"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+editor-shell = { path = "../shell" }
+tma-host = { path = "../../crates/tma-host" }
+
+# PdfCraft, all at one commit. To update: change every `rev`, copy its [patch.crates-io] again, run the tests.
+pdfcraft-engine = { git = "https://github.com/storytold/pdfcraft", rev = "8778116e1c3861c8e5f0a4448ae739941ef7b6c8" }
+pdfcraft-ocr = { git = "https://github.com/storytold/pdfcraft", rev = "8778116e1c3861c8e5f0a4448ae739941ef7b6c8" }
+pdfcraft-render = { git = "https://github.com/storytold/pdfcraft", rev = "8778116e1c3861c8e5f0a4448ae739941ef7b6c8" }
+pdfcraft-ui-egui = { git = "https://github.com/storytold/pdfcraft", rev = "8778116e1c3861c8e5f0a4448ae739941ef7b6c8" }
+# The commit PdfCraft itself names.
+craft = { git = "https://github.com/storytold/craft-libs", rev = "7c33613bb36839aa0d4a471174e29d14babd4b26", default-features = false }
+egui = "0.37"
+eframe = { version = "0.37", default-features = false }
+
+js-sys = "0.3"
+log = "0.4"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+web-sys = "0.3"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused = { level = "deny", priority = -1 }
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+
+[patch.crates-io]
+krilla = { git = "https://github.com/storytold/craft-libs", rev = "7c33613bb36839aa0d4a471174e29d14babd4b26" }
+hayro = { git = "https://github.com/storytold/craft-libs", rev = "7c33613bb36839aa0d4a471174e29d14babd4b26" }
+hayro-interpret = { git = "https://github.com/storytold/craft-libs", rev = "7c33613bb36839aa0d4a471174e29d14babd4b26" }
+hayro-syntax = { git = "https://github.com/storytold/craft-libs", rev = "7c33613bb36839aa0d4a471174e29d14babd4b26" }
+hayro-jbig2 = { git = "https://github.com/storytold/craft-libs", rev = "7c33613bb36839aa0d4a471174e29d14babd4b26" }
+hayro-cmap = { git = "https://github.com/storytold/craft-libs", rev = "7c33613bb36839aa0d4a471174e29d14babd4b26" }
+hayro-postscript = { git = "https://github.com/storytold/craft-libs", rev = "7c33613bb36839aa0d4a471174e29d14babd4b26" }
+linesweeper = { git = "https://github.com/storytold/craft-libs", rev = "7c33613bb36839aa0d4a471174e29d14babd4b26" }
+ecolor = { git = "https://github.com/storytold/egui.git", rev = "c4550042e06a4bb43b2c453464b21e247e295dff" }
+emath = { git = "https://github.com/storytold/egui.git", rev = "c4550042e06a4bb43b2c453464b21e247e295dff" }
+epaint = { git = "https://github.com/storytold/egui.git", rev = "c4550042e06a4bb43b2c453464b21e247e295dff" }
+epaint_default_fonts = { git = "https://github.com/storytold/egui.git", rev = "c4550042e06a4bb43b2c453464b21e247e295dff" }
+egui = { git = "https://github.com/storytold/egui.git", rev = "c4550042e06a4bb43b2c453464b21e247e295dff" }
+egui-winit = { git = "https://github.com/storytold/egui.git", rev = "c4550042e06a4bb43b2c453464b21e247e295dff" }
+egui-wgpu = { git = "https://github.com/storytold/egui.git", rev = "c4550042e06a4bb43b2c453464b21e247e295dff" }
+egui_glow = { git = "https://github.com/storytold/egui.git", rev = "c4550042e06a4bb43b2c453464b21e247e295dff" }
+egui_extras = { git = "https://github.com/storytold/egui.git", rev = "c4550042e06a4bb43b2c453464b21e247e295dff" }
+egui_kittest = { git = "https://github.com/storytold/egui.git", rev = "c4550042e06a4bb43b2c453464b21e247e295dff" }
+egui_system_font_provider = { git = "https://github.com/storytold/egui.git", rev = "c4550042e06a4bb43b2c453464b21e247e295dff" }
+eframe = { git = "https://github.com/storytold/egui.git", rev = "c4550042e06a4bb43b2c453464b21e247e295dff" }
+egui_demo_lib = { git = "https://github.com/storytold/egui.git", rev = "c4550042e06a4bb43b2c453464b21e247e295dff" }
+egui_inspection = { git = "https://github.com/storytold/egui.git", rev = "c4550042e06a4bb43b2c453464b21e247e295dff" }
+winit = { git = "https://github.com/storytold/winit.git", rev = "3fd7ae64762f82a73b78bd24f453f82c4291067d" }
+lopdf = { git = "https://github.com/storytold/pdfcraft", rev = "8778116e1c3861c8e5f0a4448ae739941ef7b6c8" }
+vello_common = { git = "https://github.com/storytold/pdfcraft", rev = "8778116e1c3861c8e5f0a4448ae739941ef7b6c8" }
+vello_cpu = { git = "https://github.com/storytold/pdfcraft", rev = "8778116e1c3861c8e5f0a4448ae739941ef7b6c8" }

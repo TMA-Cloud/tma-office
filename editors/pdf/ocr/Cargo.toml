@@ -1,0 +1,16 @@
+[package]
+name = "pdf-ocr"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Reads scanned pages for PdfCraft in a Web Worker, so the page keeps answering"
+
+[lints]
+workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+pdfcraft-ocr = { workspace = true }
+js-sys = { workspace = true }
+wasm-bindgen = { workspace = true }
+web-sys = { workspace = true, features = ["DedicatedWorkerGlobalScope", "MessageEvent"] }

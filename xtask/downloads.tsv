@@ -113,3 +113,7 @@ packs/nl/LICENCES/LICENSE.txt	fd9e95c360245eab3c388885062820754785faa4123964994c
 packs/pt-pt/spelling.aff	975a209fcc892cb382fa5f34a28c391a39668661ce373ae071287809c5fcae24	https://raw.githubusercontent.com/wooorm/dictionaries/8cfea406b505e4d7df52d5a19bce525df98c54ab/dictionaries/pt-PT/index.aff
 packs/pt-pt/spelling.dic	fcac21564163586df74ba88cde362bb75560548b35bcaa780558c8f97f43de04	https://raw.githubusercontent.com/wooorm/dictionaries/8cfea406b505e4d7df52d5a19bce525df98c54ab/dictionaries/pt-PT/index.dic
 packs/pt-pt/LICENCES/LICENSE.txt	a5d807381c41a7186b235f17cdf472f53d83831cb05a2bae3c44581cc818570c	https://raw.githubusercontent.com/wooorm/dictionaries/8cfea406b505e4d7df52d5a19bce525df98c54ab/dictionaries/pt-PT/license
+# What PdfCraft reads scanned pages with. It takes only these exact files, so an update of PdfCraft may bring others.
+models/text-detection.onnx	a917b23dbd9524b465df7e922641b3ff2981623df4ded5a0234004ef2fee7cfe	https://ocrs-models.s3-accelerate.amazonaws.com/text-detection.onnx
+models/text-recognition.onnx	86c145c2edb96c8caed5b1ebb8f44d706408922211451c309c625157dd6061c5	https://ocrs-models.s3-accelerate.amazonaws.com/text-recognition.onnx
+models/LICENSE.txt	28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5	https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt

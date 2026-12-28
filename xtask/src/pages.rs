@@ -32,9 +32,8 @@ pub fn build(release: bool, parts: &[&str]) -> Outcome {
         }
         run(trunk.current_dir(page).env_remove("NO_COLOR"))?;
     }
-    for folder in ["fonts", "dictionaries"] {
-        copy(&Path::new(data::FOLDER).join(folder), &Path::new(DIST).join(folder))
-            .map_err(|e| format!("{folder}: {e}"))?;
+    for (folder, to) in [("fonts", "fonts"), ("dictionaries", "dictionaries"), ("models", "pdf/models")] {
+        copy(&Path::new(data::FOLDER).join(folder), &Path::new(DIST).join(to)).map_err(|e| format!("{folder}: {e}"))?;
     }
     if release { pack() } else { Ok(()) }
 }

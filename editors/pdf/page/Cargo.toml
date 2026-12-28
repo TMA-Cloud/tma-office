@@ -1,0 +1,24 @@
+[package]
+name = "pdf-page"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Show and edit a PDF from TMA Cloud in the browser, with PdfCraft's editor"
+
+[lints]
+workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+editor-shell = { workspace = true }
+tma-host = { workspace = true }
+craft = { workspace = true, features = ["platform-browser", "ui", "window"] }
+pdfcraft-engine = { workspace = true }
+pdfcraft-render = { workspace = true }
+pdfcraft-ui-egui = { workspace = true }
+egui = { workspace = true }
+# PdfCraft draws with WebGL.
+eframe = { workspace = true, features = ["default_fonts", "glow", "accesskit"] }
+js-sys = { workspace = true }
+log = { workspace = true }
+wasm-bindgen-futures = { workspace = true }

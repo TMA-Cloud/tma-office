@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TMA Cloud</title>
+    <link data-trunk rel="css" href="../../../crates/tma-host/assets/page.css" />
+    <!-- Where PdfCraft finds the worker that reads scanned pages. -->
+    <meta name="pdfcraft-ocr-worker" content="pdf-ocr_loader.js" />
+    <link
+      data-trunk
+      rel="rust"
+      href="../ocr/Cargo.toml"
+      data-type="worker"
+      data-loader-shim
+      data-bindgen-target="web"
+      data-wasm-opt="3"
+    />
+    <link
+      data-trunk
+      rel="rust"
+      href="Cargo.toml"
+      data-type="main"
+      data-bin="pdf-page"
+      data-wasm-opt="z"
+      data-weak-refs
+      data-initializer="../../../crates/tma-host/assets/loading.mjs"
+    />
+  </head>
+  <body>
+    <canvas id="editor" style="position: absolute; inset: 0; width: 100%; height: 100%; display: block"></canvas>
+    <div id="status" role="status">Opening the document…</div>
+  </body>
+</html>
