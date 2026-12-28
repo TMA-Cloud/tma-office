@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::extract::{Request, State};
-use axum::http::{HeaderMap, HeaderValue, header};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::Response;
 use axum::routing::get;
@@ -25,12 +25,14 @@ pub fn router(folder: PathBuf) -> Router {
 async fn describe(State(folder): State<Arc<PathBuf>>, request: Request, next: Next) -> Response {
     let path = request.uri().path().to_owned();
     let mut response = next.run(request).await;
-    let good = response.status().is_success();
+    // The headers of "not modified" replace those the browser has.
+    let unchanged = response.status() == StatusCode::NOT_MODIFIED;
+    let good = response.status().is_success() || unchanged;
     let headers = response.headers_mut();
     let cache = if good && is_hashed(&path) { "public, max-age=31536000, immutable" } else { "no-cache" };
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
     headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
-    if is_page(headers)
+    if (is_page(headers) || unchanged && is_page_path(&path))
         && let Ok(policy) = HeaderValue::from_str(&policy(&folder, &path))
     {
         headers.insert(header::CONTENT_SECURITY_POLICY, policy);
@@ -40,6 +42,11 @@ async fn describe(State(folder): State<Arc<PathBuf>>, request: Request, next: Ne
 
 fn is_page(headers: &HeaderMap) -> bool {
     headers.get(header::CONTENT_TYPE).is_some_and(|t| t.as_bytes().starts_with(b"text/html"))
+}
+
+/// "Not modified" doesn't say what kind of file it is about.
+fn is_page_path(path: &str) -> bool {
+    path.ends_with('/') || path.ends_with(".html")
 }
 
 /// Trunk names a file after its contents (`word-edit-<hash>_bg.wasm`), so it never changes in place.
@@ -108,6 +115,11 @@ mod tests {
         let policy = headers["content-security-policy"].to_str().unwrap();
         assert_eq!((status, headers["cache-control"].to_str().unwrap()), (200, "no-cache"));
         assert!(policy.contains("'wasm-unsafe-eval' 'sha256-"), "{policy}");
+
+        let again = Request::get("/office/word/edit/?file=1").header("if-modified-since", &headers["last-modified"]);
+        let again = router.clone().oneshot(again.body(Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(again.status(), StatusCode::NOT_MODIFIED);
+        assert_eq!(again.headers()["content-security-policy"], policy, "a browser drops the one it has");
 
         let (status, headers, body) = ask(&router, "/office/word/edit/word-edit-d080015ddc9c3ec_bg.wasm").await;
         assert_eq!((status, body.as_slice()), (200, b"packed".as_slice()));
