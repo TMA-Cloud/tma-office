@@ -10,6 +10,7 @@ publish = false
 
 [workspace.dependencies]
 editor-shell = { path = "../shell" }
+office-fonts = { path = "../../crates/office-fonts" }
 office-package = { path = "../../crates/office-package" }
 tma-host = { path = "../../crates/tma-host" }
 word-check = { path = "check" }

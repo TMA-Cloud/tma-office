@@ -1,0 +1,15 @@
+[package]
+name = "office-fonts"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Which font file a letter needs, and fetching it once"
+
+[lints]
+workspace = true
+
+[dependencies]
+tma-host = { path = "../tma-host" }
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+log = { workspace = true }

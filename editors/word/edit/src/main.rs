@@ -15,6 +15,12 @@ mod start;
 #[cfg(target_arch = "wasm32")]
 #[path = "../../../shared/switch.rs"]
 mod switch;
+#[cfg(target_arch = "wasm32")]
+#[path = "../../../shared/typed_fonts.rs"]
+mod typed_fonts;
+
+#[cfg(target_arch = "wasm32")]
+use word_fonts::load_for;
 
 #[cfg(target_arch = "wasm32")]
 fn main() {

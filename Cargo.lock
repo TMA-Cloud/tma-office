@@ -460,6 +460,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "office-fonts"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "log",
+ "tma-host",
+]
+
+[[package]]
 name = "office-package"
 version = "0.1.0"
 dependencies = [

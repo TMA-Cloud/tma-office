@@ -22,6 +22,7 @@ pub async fn run() {
     };
     let mut letters = word_check::letters(&bytes);
     letters.extend(access.name.chars());
-    let fonts = word_fonts::load_for(&letters).await;
+    word_fonts::load_stand_ins(&word_check::fonts(&bytes)).await;
+    let fonts = crate::load_for(&letters).await;
     crate::editor::start(Document { access, format: FORMAT, view_only: None }, bytes, fonts).await;
 }

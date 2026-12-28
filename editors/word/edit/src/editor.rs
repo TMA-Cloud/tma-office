@@ -18,6 +18,7 @@ use craft::ui::runtime::inspect;
 use craft::ui::shell::embed;
 use craft::window::system::NoWindows;
 use editor_shell::{Document, Editor, edits, waker};
+use office_fonts::Font;
 use serde_json::json;
 use tma_host::Access;
 use wordcraft_engine::Session;
@@ -25,24 +26,21 @@ use wordcraft_ui_egui::prefs::Prefs;
 use wordcraft_ui_egui::{Services, WordApp};
 
 use crate::cloud_files::CloudFiles;
-use crate::fonts::{self, Fonts};
+use crate::fonts;
 use crate::spelling::Spelling;
 use crate::switch;
+use crate::typed_fonts::Fonts;
 
 /// Largest stored settings value read back.
 const MAX_SETTINGS: usize = 4 << 20;
 
-pub async fn start(document: Document, bytes: Vec<u8>, fonts: Vec<(&'static str, Vec<u8>)>) {
+pub async fn start(document: Document, bytes: Vec<u8>, fonts: Vec<Font>) {
     let access = document.access.clone();
-    editor_shell::open(document, eframe::WebOptions::default(), move |cc| {
-        let editor = build(&cc.egui_ctx, access, bytes);
-        fonts::show_in_interface(&cc.egui_ctx, fonts);
-        Ok(editor)
-    })
-    .await;
+    let start = move |cc: &eframe::CreationContext<'_>| Ok(build(&cc.egui_ctx, access, bytes, fonts));
+    editor_shell::open(document, eframe::WebOptions::default(), start).await;
 }
 
-fn build(ctx: &egui::Context, access: Access, bytes: Vec<u8>) -> Word {
+fn build(ctx: &egui::Context, access: Access, bytes: Vec<u8>, loaded: Vec<Font>) -> Word {
     let options = OpenOptions::new(Location::Dir("tma-office-word".into()))
         .files(Arc::new(LocalStorageFiles::new(MAX_SETTINGS)))
         .debounce(Duration::ZERO);
@@ -95,7 +93,7 @@ fn build(ctx: &egui::Context, access: Access, bytes: Vec<u8>) -> Word {
     app.autosave = false;
     app.session.author = author;
     sender.dropped(vec![file]);
-    Word { app, settings, name, ours: None, dirty, fonts: Fonts::default(), spelling: Spelling::default() }
+    Word { app, settings, name, ours: None, dirty, fonts: Fonts::new(loaded), spelling: Spelling::default() }
 }
 
 /// eframe's text copy is the browser's only clipboard write.
@@ -170,7 +168,7 @@ impl Editor for Word {
     }
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if self.fonts.take_added() {
+        if self.fonts.show(ctx) {
             self.app.session.relayout();
         }
         self.spelling.follow(ctx, &self.app.session);

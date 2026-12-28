@@ -18,12 +18,16 @@ expect_used = "deny"
 panic = "deny"
 
 [dependencies]
+office-fonts = { path = "../../crates/office-fonts" }
 tma-host = { path = "../../crates/tma-host" }
 egui = "0.37"
+# Its feature lets egui draw emoji in colour.
+epaint = { version = "0.37", default-features = false, features = ["color_fonts"] }
 log = "0.4"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 eframe = { version = "0.37", default-features = false }
 wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["BeforeUnloadEvent", "Document", "Element", "HtmlCanvasElement", "Window"] }
 web-time = "1.1"

@@ -2785,9 +2785,12 @@ version = "0.1.0"
 dependencies = [
  "eframe",
  "egui",
+ "epaint",
  "log",
+ "office-fonts",
  "tma-host",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
  "web-time",
 ]
@@ -5276,6 +5279,15 @@ dependencies = [
  "objc2 0.5.3",
  "objc2-core-location",
  "objc2-foundation 0.2.2",
+]
+
+[[package]]
+name = "office-fonts"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "log",
+ "tma-host",
 ]
 
 [[package]]
@@ -8054,6 +8066,7 @@ dependencies = [
  "eframe",
  "egui",
  "log",
+ "office-fonts",
  "serde_json",
  "tma-host",
  "wasm-bindgen-futures",
@@ -8071,7 +8084,7 @@ name = "word-fonts"
 version = "0.1.0"
 dependencies = [
  "log",
- "tma-host",
+ "office-fonts",
  "wordcraft-fonts",
 ]
 

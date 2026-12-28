@@ -21,6 +21,7 @@ async fn show(id: &str) -> Result<(), Error> {
     let reason = page::take_reason(id);
     fill_bar(&access, reason.as_deref());
     let bytes = tma_host::download(id).await?;
+    word_fonts::load_stand_ins(&word_check::fonts(&bytes)).await;
     word_fonts::load_for(&word_check::letters(&bytes)).await;
     let failed = |message: String| Error { status: None, message };
     let doc = read(&bytes).map_err(|e| {

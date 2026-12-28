@@ -2,8 +2,16 @@
 //! TMA Cloud's in step, undoes changes to a view-only document, and follows TMA Cloud's theme.
 
 #[cfg(target_arch = "wasm32")]
+mod interface_fonts;
+#[cfg(target_arch = "wasm32")]
+mod letters;
+#[cfg(target_arch = "wasm32")]
 mod shell;
 pub mod theme;
 
+#[cfg(target_arch = "wasm32")]
+pub use interface_fonts::InterfaceFonts;
+#[cfg(target_arch = "wasm32")]
+pub use letters::{Letters, typed};
 #[cfg(target_arch = "wasm32")]
 pub use shell::{Document, Editor, edits, open, waker};

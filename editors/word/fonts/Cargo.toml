@@ -10,6 +10,6 @@ description = "Fetches the fonts a document's writing systems need, and no other
 workspace = true
 
 [dependencies]
-tma-host = { workspace = true }
+office-fonts = { workspace = true }
 wordcraft-fonts = { workspace = true }
 log = { workspace = true }
