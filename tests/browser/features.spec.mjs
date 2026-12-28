@@ -138,6 +138,15 @@ test('a CSV file is shown, but not changed', async ({ page, cloud }) => {
   expect(cloud.saves).toEqual([]);
 });
 
+for (const app of Object.keys(editors)) {
+  test(`${app} says so when a file cannot be read, and leaves it to others`, async ({ page, cloud }) => {
+    const file = cloud.add('broken', editors[app].name, Buffer.from('PK\x03\x04, and nothing more'));
+    await page.goto(`${cloud.url}/office/${editors[app].path}/?file=broken`);
+    await expect(page.locator('#status')).toContainText(app === 'word' ? "can't be shown" : "couldn't be opened");
+    await expect.poll(() => file.lock).toBeNull();
+  });
+}
+
 test('a page that cannot get its editor says so', async ({ page, cloud }) => {
   await page.route(/\.wasm$/, (route) => route.abort());
   await page.goto(`${cloud.url}/office/word/edit/?file=file`);

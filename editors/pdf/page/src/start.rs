@@ -12,12 +12,17 @@ const FORMAT: Format = Format { can_write: is_pdf, opens_again };
 pub async fn run() {
     page::opening();
     let Some(id) = page::file_id() else { return page::fail("No document was named.") };
-    match open_in_editor(&id, |_, _| None).await {
-        Ok((access, bytes, view_only)) => {
-            crate::editor::start(Document { access, format: FORMAT, view_only }, bytes).await;
-        }
-        Err(e) => page::fail(&e.message),
+    // One that can't be read gives its lock back.
+    let (access, bytes, view_only) = match open_in_editor(&id, |name, bytes| opens_again(name, bytes).err()).await {
+        Ok(opened) => opened,
+        Err(e) => return page::fail(&e.message),
+    };
+    if view_only.is_some()
+        && let Err(e) = opens_again(&access.name, &bytes)
+    {
+        return page::fail(&format!("This file couldn't be opened. ({e})"));
     }
+    crate::editor::start(Document { access, format: FORMAT, view_only }, bytes).await;
 }
 
 fn is_pdf(name: &str) -> bool {
