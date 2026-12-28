@@ -52,6 +52,20 @@ test('Save As goes on in the new file', async ({ page, cloud }) => {
   expect(word.has(cloud.files.get('file').bytes, 'Mine'), 'the first is as it was').toBe(false);
 });
 
+test('AutoSave goes on after TMA Cloud refused a new file', async ({ page, cloud }) => {
+  await open(page, cloud, word);
+  await word.change(page, 'Mine');
+  await expect.poll(() => cloud.saves.length, 'it is on').toBe(1);
+  cloud.refuseSaves = 400;
+  await page.keyboard.press('F12');
+  await page.getByRole('dialog').getByRole('textbox').press('Enter');
+  await expect(notice(page)).toContainText('Not saved.');
+  cloud.refuseSaves = null;
+  await word.focus(page);
+  await word.change(page, 'More');
+  await expect.poll(() => word.has(cloud.files.get('file').bytes, 'More'), { timeout: 45_000 }).toBe(true);
+});
+
 test("PowerPoint's Save As writes a file PowerPoint opens", async ({ page, cloud }) => {
   cloud.add('file', powerpoint.name, powerpoint.make());
   await open(page, cloud, powerpoint);

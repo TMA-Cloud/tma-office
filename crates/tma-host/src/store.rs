@@ -285,7 +285,10 @@ fn send_next() {
                 Err(_) => before,
                 Ok(_) => None,
             };
-            s.ended = Some((outcome, took));
+            // A new file that was refused says nothing about saving the open one.
+            if save.new_name.is_none() || result.is_ok() {
+                s.ended = Some((outcome, took));
+            }
             let reply = match &result {
                 Ok(stored) => {
                     if stored.id == s.access.id {
