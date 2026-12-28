@@ -132,6 +132,27 @@ for (const [app, editor] of Object.entries(editors)) {
   });
 }
 
+test('a connection that stays away for several saves makes no conflict', async ({ page, cloud }) => {
+  const { word } = editors;
+  const file = cloud.add('file', word.name, word.make());
+  await open(page, cloud, word);
+  // The first is stored without an answer; those after it are not, as they still name the version before.
+  cloud.loseAnswers = 1000;
+  for (const text of ['First', 'Second']) {
+    const left = cloud.loseAnswers;
+    await word.change(page, text);
+    await save(page);
+    await expect.poll(() => cloud.loseAnswers).toBeLessThan(left);
+    await expect(notice(page)).toContainText("Not saved. TMA Cloud can't be reached.");
+    await drawn(page);
+  }
+  cloud.loseAnswers = 0;
+  await word.change(page, 'Third');
+  await save(page);
+  await expect.poll(() => word.has(file.bytes, 'Third')).toBe(true);
+  expect(word.has(file.bytes, 'First Second')).toBe(true);
+});
+
 // PdfCraft closes a document as soon as it handed it over, before TMA Cloud has it.
 test.describe('closing a PDF', () => {
   const editor = editors.pdf;

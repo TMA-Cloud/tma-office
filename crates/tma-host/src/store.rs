@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
+use std::hash::{Hash as _, Hasher as _};
 use std::rc::Rc;
 
 use crate::autosave::Outcome;
@@ -67,8 +68,8 @@ struct Store {
     offers: Vec<Offer>,
     waiting: VecDeque<Save>,
     sending: bool,
-    /// The last save that got no answer: TMA Cloud may have it nevertheless.
-    unanswered: Option<Rc<Vec<u8>>>,
+    /// The saves that got no answer since the last that did: TMA Cloud may have any of them nevertheless.
+    unanswered: Vec<Mark>,
     /// Whether the save being made is one nobody asked for.
     by_itself: bool,
     /// How the last save ended and how many milliseconds checking it took, until the editor reads it.
@@ -112,7 +113,7 @@ pub fn begin(access: Access, format: Format, view_only: Option<String>, wake: im
             offers: Vec::new(),
             waiting: VecDeque::new(),
             sending: false,
-            unanswered: None,
+            unanswered: Vec::new(),
             by_itself: false,
             ended: None,
             told: false,
@@ -257,7 +258,7 @@ fn send_next() {
         }
         let save = s.waiting.pop_front()?;
         s.sending = true;
-        Some((s.access.clone(), s.format, save, s.unanswered.take()))
+        Some((s.access.clone(), s.format, save, s.unanswered.clone()))
     })
     .flatten();
     let Some((access, format, save, before)) = next else { return };
@@ -267,7 +268,7 @@ fn send_next() {
         let took = started.elapsed().as_secs_f64() * 1000.0;
         let mut sent = false;
         let result = match checked {
-            Ok(()) => store(&access, &save, before.as_deref(), &mut sent).await,
+            Ok(()) => store(&access, &save, &before, &mut sent).await,
             Err(e) => Err(Error {
                 status: Some(422),
                 message: format!("The saved file was damaged, so it was not sent. ({e})"),
@@ -280,11 +281,11 @@ fn send_next() {
         };
         let told = with_store(|s| {
             s.sending = false;
-            s.unanswered = match &result {
-                Err(e) if sent && e.unanswered() => Some(save.bytes.clone()),
-                Err(_) => before,
-                Ok(_) => None,
-            };
+            match &result {
+                Err(e) if sent && e.unanswered() => s.unanswered.push(mark(&save.bytes)),
+                Err(_) => {}
+                Ok(_) => s.unanswered.clear(),
+            }
             // A new file that was refused says nothing about saving the open one.
             if save.new_name.is_none() || result.is_ok() {
                 s.ended = Some((outcome, took));
@@ -319,9 +320,18 @@ fn send_next() {
     });
 }
 
-/// `before` is the save before this one, when it got no answer; `sent` becomes whether this one went out to
+/// What tells the bytes of one save from another's, without keeping them all.
+type Mark = (usize, u64);
+
+fn mark(bytes: &[u8]) -> Mark {
+    let mut hasher = std::hash::DefaultHasher::new();
+    bytes.hash(&mut hasher);
+    (bytes.len(), hasher.finish())
+}
+
+/// `before` are the saves before this one that got no answer; `sent` becomes whether this one went out to
 /// replace the file.
-async fn store(access: &Access, save: &Save, before: Option<&Vec<u8>>, sent: &mut bool) -> Result<Access, Error> {
+async fn store(access: &Access, save: &Save, before: &[Mark], sent: &mut bool) -> Result<Access, Error> {
     if let Some(name) = &save.new_name {
         return api::create(access, name, &save.bytes).await;
     }
@@ -344,7 +354,7 @@ enum Own {
     Before(i64),
 }
 
-async fn own_version(access: &Access, this: &[u8], before: Option<&Vec<u8>>) -> Option<Own> {
+async fn own_version(access: &Access, this: &[u8], before: &[Mark]) -> Option<Own> {
     let now = api::version(&access.id).await.ok()?;
     if now == access.version || !access.may_download {
         return None;
@@ -353,7 +363,7 @@ async fn own_version(access: &Access, this: &[u8], before: Option<&Vec<u8>>) -> 
     if stored == this {
         return Some(Own::This(now));
     }
-    before.is_some_and(|before| *before == stored).then_some(Own::Before(now))
+    before.contains(&mark(&stored)).then_some(Own::Before(now))
 }
 
 /// Save As made another file, which is the open one now: others may edit the first again.
