@@ -17,6 +17,7 @@ tma-host = { workspace = true }
 craft = { workspace = true, features = ["font-catalog", "platform-browser", "platform-appearance", "settings", "ui", "window"] }
 deckcraft-engine = { workspace = true }
 deckcraft-fonts = { workspace = true }
+deckcraft-model = { workspace = true }
 deckcraft-ui-egui = { workspace = true }
 egui = { workspace = true }
 # `wgpu` draws with WebGPU, or WebGL2 where there is none.

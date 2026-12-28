@@ -67,13 +67,14 @@ async function openBeside(page, name, buffer) {
   await drawn(page);
 }
 
-/** `focus` gives the document the keyboard, `change` puts a word in it, `has` finds one in a file, and `beside`
- * shows a second document. */
+/** `focus` gives the document the keyboard, `change` puts a word in it, `has` finds one in a file, `beside` shows a
+ * second document, and `saveAs` is the key for that. */
 export const editors = {
   word: {
     name: 'Letter.docx',
     make: (text = 'Hello') => docx(text),
     path: 'word/edit',
+    saveAs: 'F12',
     focus: (page) => page.mouse.click(...middle(page)),
     change: (page, text) => page.keyboard.type(`${text} `),
     beside: openBeside,
@@ -83,6 +84,7 @@ export const editors = {
     name: 'Budget.xlsx',
     make: (text = 'Hello') => xlsx([[text]]),
     path: 'excel',
+    saveAs: 'F12',
     async focus(page) {
       await page.mouse.click(...middle(page));
       await page.keyboard.press('ControlOrMeta+Home');
@@ -103,6 +105,7 @@ export const editors = {
     name: 'Kickoff.pptx',
     make: (text = 'Hello') => pptx(text),
     path: 'powerpoint',
+    saveAs: 'ControlOrMeta+Shift+S',
     async focus(page) {
       await page.mouse.dblclick(...middle(page, 0.55, 0.55));
       await drawn(page);
@@ -119,6 +122,8 @@ export const editors = {
     name: 'Lease.pdf',
     make: (text = 'Hello') => pdf(text),
     path: 'pdf',
+    saveAs: 'ControlOrMeta+Shift+S',
+    noAutosave: true,
     focus: () => {},
     change: addNote,
     beside: openBeside,

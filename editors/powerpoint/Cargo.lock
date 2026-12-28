@@ -5604,6 +5604,7 @@ dependencies = [
  "craft",
  "deckcraft-engine",
  "deckcraft-fonts",
+ "deckcraft-model",
  "deckcraft-ui-egui",
  "editor-shell",
  "eframe",

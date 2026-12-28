@@ -1,7 +1,7 @@
 // What becomes of the changes when a save does not go well, or another document is open too. The same for every
 // editor, since each has its own way to save.
 import { editors, open } from './editors.mjs';
-import { downloaded, drawn, expect, save, test, watchDownloads } from './page.mjs';
+import { downloaded, drawn, expect, inOrder, save, test, watchDownloads } from './page.mjs';
 
 const notice = (page) => page.locator('#notice');
 
@@ -77,6 +77,37 @@ for (const [app, editor] of Object.entries(editors)) {
       await drawn(page);
       await save(page);
       await expect.poll(() => saved(cloud, 'First') && saved(cloud, 'Second')).toBe(true);
+    });
+
+    test('a save by hand during another one is not dropped', async ({ page, cloud }) => {
+      await open(page, cloud, editor);
+      cloud.hold = true;
+      await editor.change(page, 'First');
+      if (editor.noAutosave) await save(page);
+      await expect.poll(() => cloud.held, 'one is under way').toBe(1);
+      await editor.change(page, 'Second');
+      await save(page);
+      await drawn(page);
+      cloud.hold = false;
+      // Less than AutoSave waits after its last one, so it is not what saves this.
+      await expect.poll(() => saved(cloud, 'First') && saved(cloud, 'Second'), { timeout: 15_000 }).toBe(true);
+      inOrder(cloud);
+    });
+
+    test('Save As during another save still asks for a name', async ({ page, cloud }) => {
+      await open(page, cloud, editor);
+      cloud.hold = true;
+      await editor.change(page, 'Mine');
+      if (editor.noAutosave) await save(page);
+      await expect.poll(() => cloud.held, 'one is under way').toBe(1);
+      await page.keyboard.press(editor.saveAs);
+      const name = page.getByRole('dialog').getByRole('textbox');
+      await name.fill('Copy');
+      cloud.hold = false;
+      await name.press('Enter');
+      await expect(notice(page)).toContainText('Saved to TMA Cloud as Copy.');
+      const copy = [...cloud.files.values()].find((file) => file.name.startsWith('Copy.'));
+      expect(editor.has(copy.bytes, 'Mine')).toBe(true);
     });
 
     test('a save whose answer got lost is no conflict', async ({ page, cloud }) => {

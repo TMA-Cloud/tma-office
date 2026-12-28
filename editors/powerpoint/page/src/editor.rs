@@ -6,20 +6,22 @@ use std::sync::Arc;
 
 use craft::font_catalog::app::{self as catalog, AppFonts};
 use craft::host::target::ShellInfo;
-use craft::host::{AppInfo, Host};
+use craft::host::{AppInfo, Files, Host, PickId, PickRequest, Picked};
 use craft::platform::browser_files::BrowserFiles;
 use craft::settings::Location;
 use craft::ui::runtime::InstallSpec;
 use craft::ui::runtime::env::SystemReader;
 use craft::window::policy::Frame;
 use craft::window::system::NoWindows;
+use deckcraft_engine::cmd::file;
 use deckcraft_engine::{DocState, Prefs};
+use deckcraft_model::Presentation;
 use deckcraft_ui_egui::{Brightness, Platform, SlideApp, i18n, os_window};
 use editor_shell::{Document, Editor, waker};
 use office_fonts::Font;
 use serde_json::json;
 use tma_host::plan::{OpenNames, Whose};
-use tma_host::{Access, page};
+use tma_host::{Access, page, store};
 
 use crate::cloud_files::CloudFiles;
 use crate::typed_fonts::Fonts;
@@ -36,12 +38,12 @@ pub async fn start(document: Document, bytes: Vec<u8>, fonts: Vec<Font>) {
 }
 
 fn build(ctx: &egui::Context, access: Access, bytes: &[u8], fonts: Vec<Font>) -> Result<PowerPoint, String> {
-    let files = CloudFiles { browser: Arc::new(BrowserFiles::new(waker(ctx))) };
+    let files = Arc::new(CloudFiles { browser: Arc::new(BrowserFiles::new(waker(ctx))) });
     let platform = Platform {
         install: InstallSpec::new(ShellInfo::default(), Arc::new(NoWindows))
             .system(SystemReader::start(waker(ctx)))
             .app_id(os_window::app_id()),
-        host: Host::builder(APP).files(Arc::new(files)).i18n(i18n::host_i18n()).build(),
+        host: Host::builder(APP).files(files.clone()).i18n(i18n::host_i18n()).build(),
         // DeckCraft keeps settings in files only, so the page keeps the ones for editing itself.
         settings: Location::Memory,
         intake: None,
@@ -73,11 +75,23 @@ fn build(ctx: &egui::Context, access: Access, bytes: &[u8], fonts: Vec<Font>) ->
     doc.path = Some(path.clone());
     // DeckCraft would ask for fonts to be installed on "this computer", which changes nothing here.
     doc.missing_fonts.clear();
-    Ok(PowerPoint { app, ours, name, path, stored, dark: None, fonts: Fonts::new(fonts) })
+    let fonts = Fonts::new(fonts);
+    Ok(PowerPoint { app, files, asked: None, sent: Vec::new(), ours, name, path, stored, dark: None, fonts })
+}
+
+/// What the person asked for with the keyboard.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Asked {
+    Save,
+    SaveAs,
 }
 
 struct PowerPoint {
     app: SlideApp,
+    files: Arc<CloudFiles>,
+    asked: Option<Asked>,
+    /// The presentation as each unanswered save of this page had it.
+    sent: Vec<(PickId, Arc<Presentation>)>,
     /// DeckCraft's id for the presentation from TMA Cloud.
     ours: u64,
     /// The name of TMA Cloud's file, and what DeckCraft calls it: an older format gets another ending.
@@ -92,6 +106,68 @@ struct PowerPoint {
 impl PowerPoint {
     fn doc(&self) -> Option<&DocState> {
         self.app.session.active().filter(|doc| doc.uid == self.ours)
+    }
+
+    /// Hands the presentation over without DeckCraft, which refuses every other save until its own is answered:
+    /// one AutoSave would swallow a Save As.
+    fn send(&mut self, asked: Asked) -> Result<(), String> {
+        // The shell takes back what was typed into a view-only one, but only later in this frame.
+        if self.unsaved() && store::view_only().is_some() {
+            self.revert();
+        }
+        let snapshot = self.doc().ok_or("another presentation is in front")?.doc.clone();
+        let path = Path::new(&self.path);
+        let save_as = asked == Asked::SaveAs;
+        let named = if save_as { path.with_extension("pptx") } else { path.to_path_buf() };
+        let name = named.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+        let bytes = file::save_bytes(&snapshot, file::format_for_path(&name)).map_err(|e| e.to_string())?;
+        let request = PickRequest::save("document").file_name(name).save_as(save_as);
+        self.sent.push((self.files.save(request, bytes), snapshot));
+        Ok(())
+    }
+
+    /// Only what TMA Cloud has counts as saved.
+    fn take_replies(&mut self) {
+        let (files, session, ours) = (&self.files, &mut self.app.session, self.ours);
+        self.sent.retain(|(ticket, snapshot)| {
+            let Some(answer) = files.take_answer(*ticket) else { return true };
+            if let Picked::Saved { path, .. } = answer {
+                let path = Some(path.to_string_lossy().into_owned());
+                if let Err(e) = file::mark_saved_snapshot(session, ours, snapshot.clone(), path) {
+                    log::warn!("the saved presentation is gone: {e}");
+                }
+            }
+            false
+        });
+    }
+
+    /// Keeps Ctrl+S and Ctrl+Shift+S for [`Self::send`]. DeckCraft's own Save As writes its own format, which
+    /// nothing else opens.
+    fn take_shortcuts(&mut self, events: &mut Vec<egui::Event>) {
+        let ours = self.doc().is_some();
+        events.retain(|event| {
+            let egui::Event::Key { key: egui::Key::S, pressed: true, repeat, modifiers, .. } = event else {
+                return true;
+            };
+            // Ctrl and Alt together are AltGr, which types.
+            if !modifiers.command || modifiers.alt || (!ours && !modifiers.shift) {
+                return true;
+            }
+            if !repeat {
+                self.asked = Some(if modifiers.shift { Asked::SaveAs } else { Asked::Save });
+            }
+            false
+        });
+    }
+
+    /// At the end of a frame, when the letters typed before the keys are in the text.
+    fn save_what_was_asked(&mut self) {
+        let Some(asked) = self.asked.take() else { return };
+        if self.doc().is_none() {
+            self.app.save_as_dialog("pptx");
+        } else if let Err(e) = self.send(asked) {
+            page::notice(page::Tone::Problem, &format!("Not saved. {e}"), None);
+        }
     }
 
     /// DeckCraft saves one without a name in a format only it opens. A name no other has also keeps the saves of
@@ -173,13 +249,11 @@ impl Editor for PowerPoint {
     }
 
     fn save(&mut self, _ctx: &egui::Context) -> Result<(), String> {
-        self.app.run("file.save", json!({})).map(|_| ())
+        self.send(Asked::Save)
     }
 
     fn save_as(&mut self, _ctx: &egui::Context) -> Result<(), String> {
-        // Its command of that name writes DeckCraft's own format, which nothing else opens.
-        self.app.save_as_dialog("pptx");
-        Ok(())
+        self.send(Asked::SaveAs)
     }
 
     fn revert(&mut self) {
@@ -199,17 +273,14 @@ impl Editor for PowerPoint {
     }
 
     fn input(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
-        let save_as = |event: &egui::Event| matches!(event, egui::Event::Key { key: egui::Key::S, pressed: true, modifiers, .. } if modifiers.command && modifiers.shift);
-        if raw.events.iter().any(save_as) {
-            raw.events.retain(|event| !save_as(event));
-            self.app.save_as_dialog("pptx");
-        }
+        self.take_shortcuts(&mut raw.events);
         self.follow_theme(ctx);
         self.fonts.follow(ctx, &raw.events);
         self.app.raw_input_hook(ctx, raw);
     }
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.take_replies();
         if self.fonts.show(ctx)
             && let Some(doc) = self.app.session.active_mut()
         {
@@ -222,6 +293,7 @@ impl Editor for PowerPoint {
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame, _autosave: Option<&mut bool>) {
         self.app.ui(ui);
+        self.save_what_was_asked();
     }
 }
 
