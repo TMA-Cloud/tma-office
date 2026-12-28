@@ -11,5 +11,4 @@ workspace = true
 
 [dependencies]
 brotli = "9"
-flate2 = "1"
 sha2 = "0.11"

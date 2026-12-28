@@ -64,3 +64,23 @@ winit = { git = "https://github.com/storytold/winit.git", rev = "3fd7ae64762f82a
 lopdf = { git = "https://github.com/storytold/pdfcraft", rev = "8778116e1c3861c8e5f0a4448ae739941ef7b6c8" }
 vello_common = { git = "https://github.com/storytold/pdfcraft", rev = "8778116e1c3861c8e5f0a4448ae739941ef7b6c8" }
 vello_cpu = { git = "https://github.com/storytold/pdfcraft", rev = "8778116e1c3861c8e5f0a4448ae739941ef7b6c8" }
+
+# Released pages are built for size, but reading a scan and drawing a page is arithmetic: twice as fast for 0.4 MB.
+[profile.web-release]
+inherits = "release"
+
+[profile.web-release.package]
+hayro = { opt-level = 3 }
+hayro-interpret = { opt-level = 3 }
+hayro-jbig2 = { opt-level = 3 }
+ocrs = { opt-level = 3 }
+rten = { opt-level = 3 }
+rten-base = { opt-level = 3 }
+rten-gemm = { opt-level = 3 }
+rten-imageproc = { opt-level = 3 }
+rten-simd = { opt-level = 3 }
+rten-tensor = { opt-level = 3 }
+rten-vecmath = { opt-level = 3 }
+vello_common = { opt-level = 3 }
+vello_cpu = { opt-level = 3 }
+zune-jpeg = { opt-level = 3 }

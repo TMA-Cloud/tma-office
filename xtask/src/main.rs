@@ -5,6 +5,7 @@
 //! - `cargo xtask fmt [--check]`: rustfmt for Rust, Prettier for the rest.
 //! - `cargo xtask data`: download the fonts, dictionaries and reading models listed in `downloads.tsv`.
 //! - `cargo xtask pages [--release] [part ...]`: build the pages into `dist/`, as the server serves them.
+//!   For a release, the fonts and dictionaries are the part `shared`.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod data;

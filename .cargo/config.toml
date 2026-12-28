@@ -28,3 +28,10 @@ opt-level = "s"
 lto = false
 # Not `true`: wasm-opt reads the used browser features from a section that would remove.
 strip = "debuginfo"
+
+# What users get: 15% less to download than `web`, and it opens a little sooner. `lto = "fat"` would save
+# another 5%, but needs 10 GB of memory for one page, too close to what GitHub's machines have.
+[profile.web-release]
+inherits = "web"
+opt-level = "z"
+codegen-units = 1

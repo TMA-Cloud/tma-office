@@ -20,14 +20,30 @@ struct Download {
     url: &'static str,
 }
 
-pub fn fetch() -> Outcome {
-    let mut missing = Vec::new();
+fn listed() -> Result<Vec<Download>, String> {
+    let mut files = Vec::new();
     for line in LIST.lines().filter(|line| !line.starts_with('#')) {
         let [file, sha256, url] = line.split('\t').collect::<Vec<_>>()[..] else {
             return Err(format!("downloads.tsv: not three columns: {line}"));
         };
-        missing.push(Download { file: Path::new(FOLDER).join(file), sha256, url });
+        files.push(Download { file: Path::new(FOLDER).join(file), sha256, url });
     }
+    Ok(files)
+}
+
+/// Copies the listed files of one folder. An older list may have left others there.
+pub fn copy(folder: &str, to: &Path) -> Outcome {
+    std::fs::create_dir_all(to).map_err(|e| format!("{}: {e}", to.display()))?;
+    let from = Path::new(FOLDER).join(folder);
+    for file in listed()?.into_iter().map(|d| d.file).filter(|file| file.parent() == Some(&from)) {
+        let name = file.file_name().unwrap_or_default();
+        std::fs::copy(&file, to.join(name)).map_err(|e| format!("{}: {e}", file.display()))?;
+    }
+    Ok(())
+}
+
+pub fn fetch() -> Outcome {
+    let mut missing = listed()?;
     missing.retain(|d| !matches(&d.file, d.sha256));
     for round in 0..ROUNDS {
         if missing.is_empty() {
