@@ -1,0 +1,84 @@
+import { expect, ready, save, test } from './page.mjs';
+import { cellsOf, xlsx } from './xlsx.mjs';
+
+const rows = [
+  ['Rent', 900],
+  ['Food', 350],
+  ['Total', '=B1+B2'],
+];
+
+test.beforeEach(({ cloud }) => {
+  cloud.add('budget', 'Budget.xlsx', xlsx(rows));
+});
+
+/** Opens the workbook and gives the keyboard to its cells, with A1 chosen. */
+async function open(page, cloud, id = 'budget') {
+  await page.goto(`${cloud.url}/office/excel/?file=${id}`);
+  await ready(page);
+  const { width, height } = page.viewportSize();
+  await page.mouse.click(width / 2, height * 0.6);
+  await page.keyboard.press('ControlOrMeta+Home');
+}
+
+const saved = (cloud) => cellsOf(cloud.saves.at(-1).bytes);
+
+async function type(page, text) {
+  await page.keyboard.type(text);
+  await page.keyboard.press('Enter');
+}
+
+test('a changed cell is saved and formulas follow', async ({ page, cloud }) => {
+  await open(page, cloud);
+  await page.keyboard.press('ArrowRight');
+  await type(page, '1000');
+  await save(page);
+  await expect(page.locator('#notice')).toContainText('Saved to TMA Cloud');
+  expect(cloud.saves[0].baseVersion).toBe(1);
+  expect(saved(cloud)).toEqual({ A1: 'Rent', B1: '1000', A2: 'Food', B2: '350', A3: 'Total', B3: '=B1+B2' });
+
+  // The next save names the version this one made, and comes by itself.
+  await type(page, '400');
+  await expect.poll(() => cloud.saves.length, { timeout: 20_000 }).toBe(2);
+  expect(cloud.saves[1].baseVersion).toBe(2);
+  expect(saved(cloud).B2).toBe('400');
+});
+
+test('a second window can only read, until it saves a file of its own', async ({ page, context, cloud }) => {
+  await open(page, cloud);
+  const second = await context.newPage();
+  await second.goto(`${cloud.url}/office/excel/?file=budget`);
+  await expect(second.locator('#notice')).toContainText('View only. You are editing this document in another window', {
+    timeout: 90_000,
+  });
+  await open(second, cloud);
+  await type(second, 'Mine');
+  await expect(second.locator('#notice')).toContainText('View only.');
+  await save(second);
+  const name = second.getByRole('dialog').getByRole('textbox');
+  await name.fill('Copy');
+  await name.press('Enter');
+  await expect(second.locator('#notice')).toContainText('Saved to TMA Cloud as Copy.xlsx');
+  expect(saved(cloud).A1, 'what was typed is not in it').toBe('Rent');
+  await second.close();
+  expect(cloud.files.get('budget').lock, 'and leaves the first its lock').not.toBeNull();
+});
+
+test('a workbook that would lose something is view-only and says why', async ({ page, cloud }) => {
+  cloud.add('old', 'Old.xls', xlsx(rows));
+  await page.goto(`${cloud.url}/office/excel/?file=old`);
+  await expect(page.locator('#notice')).toContainText('This kind of file can be read here, but not written.', {
+    timeout: 90_000,
+  });
+  expect(cloud.files.get('old').lock).toBeNull();
+});
+
+test('a phone changes a cell @phone', async ({ page, cloud, isMobile }) => {
+  test.skip(!isMobile, 'typing with a keyboard has its own tests');
+  await open(page, cloud);
+  const { width, height } = page.viewportSize();
+  await page.touchscreen.tap(width / 2, height * 0.6);
+  await page.waitForTimeout(1000);
+  await type(page, 'From a phone');
+  await expect.poll(() => cloud.saves.length, { timeout: 20_000 }).toBe(1);
+  expect(Object.values(saved(cloud))).toContain('From a phone');
+});
