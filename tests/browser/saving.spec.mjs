@@ -45,6 +45,22 @@ for (const [app, editor] of Object.entries(editors)) {
       expect(await asksToLeave(page)).toBe(false);
     });
 
+    test('a save refused in a hidden tab makes the page ask before it closes', async ({ page, cloud }) => {
+      await open(page, cloud, editor);
+      cloud.hold = true;
+      await editor.change(page, 'Kept');
+      await save(page);
+      await expect.poll(() => cloud.held).toBe(1);
+      // A hidden tab draws nothing, so the editor hears of no answer.
+      await page.evaluate(() => {
+        window.requestAnimationFrame = () => 0;
+      });
+      cloud.refuseSaves = 503;
+      cloud.hold = false;
+      await expect(notice(page)).toContainText('Not saved.');
+      expect(await asksToLeave(page)).toBe(true);
+    });
+
     test('what is typed while a save is under way is saved after it', async ({ page, cloud }) => {
       await open(page, cloud, editor);
       cloud.hold = true;

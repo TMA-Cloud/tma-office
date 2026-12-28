@@ -154,7 +154,7 @@ fn save_when_hidden<E: Editor>(runner: eframe::WebRunner) {
 /// Unsaved changes, or a save TMA Cloud hasn't confirmed, make the browser ask first.
 fn ask_before_leaving(dirty: Rc<Cell<bool>>) {
     page::on_window("beforeunload", move |event| {
-        if dirty.get() || store::saving() {
+        if dirty.get() || store::unconfirmed() {
             event.prevent_default();
             if let Ok(event) = event.dyn_into::<web_sys::BeforeUnloadEvent>() {
                 event.set_return_value("unsaved changes");
@@ -342,5 +342,6 @@ impl<E: Editor> eframe::App for Shell<E> {
         self.keep_view_only(&ctx);
         self.follow_document(&ctx);
         Self::open_links(&ctx);
+        self.dirty.set(self.editor.dirty());
     }
 }

@@ -80,7 +80,16 @@ struct Store {
     /// Whether the lost lock was reported: it is asked for every few seconds.
     lost: bool,
     replies: HashMap<u64, Reply>,
+    /// Whether the last save failed without the editor having read it: it may still call the document saved.
+    unheard: bool,
     wake: Rc<dyn Fn()>,
+}
+
+impl Store {
+    fn answer(&mut self, ticket: u64, reply: Reply) {
+        self.unheard = !matches!(reply, Reply::Saved(_) | Reply::Downloaded(_));
+        self.replies.insert(ticket, reply);
+    }
 }
 
 thread_local! {
@@ -110,14 +119,21 @@ pub fn begin(access: Access, format: Format, view_only: Option<String>, wake: im
             save_as: false,
             lost: false,
             replies: HashMap::new(),
+            unheard: false,
             wake: Rc::new(wake),
         });
     });
 }
 
-/// Whether a save has not been answered yet, so leaving the page must ask first.
+/// Whether a save has not been answered yet.
 pub fn saving() -> bool {
     with_store(|s| s.sending || !s.waiting.is_empty()).unwrap_or(false)
+}
+
+/// Whether leaving the page would lose a save, whatever the editor says: it reads an answer only when it draws,
+/// which a hidden tab doesn't.
+pub fn unconfirmed() -> bool {
+    saving() || with_store(|s| s.unheard).unwrap_or(false)
 }
 
 /// The TMA Cloud file that is open now: Save As goes on in the new one.
@@ -149,7 +165,12 @@ pub fn take_save_as() -> bool {
 }
 
 pub fn take_reply(ticket: u64) -> Option<Reply> {
-    with_store(|s| s.replies.remove(&ticket)).flatten()
+    with_store(|s| {
+        let reply = s.replies.remove(&ticket)?;
+        s.unheard = false;
+        Some(reply)
+    })
+    .flatten()
 }
 
 /// Someone else holds the lock now, so what is typed here can no longer replace the document.
@@ -280,7 +301,7 @@ fn send_next() {
                 }
                 Err(e) => Reply::Failed(e.message.clone(), save.bytes.clone()),
             };
-            s.replies.insert(save.ticket, reply);
+            s.answer(save.ticket, reply);
             std::mem::replace(&mut s.told, outcome != Outcome::Saved)
         });
         wake();
@@ -373,7 +394,7 @@ fn save_as_new(ticket: u64, bytes: Rc<Vec<u8>>, suggested: &str) {
 }
 
 fn settle(ticket: u64, reply: Reply) {
-    with_store(|s| s.replies.insert(ticket, reply));
+    with_store(|s| s.answer(ticket, reply));
     wake();
 }
 

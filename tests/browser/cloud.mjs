@@ -29,6 +29,8 @@ export class Cloud {
   refuseSaves = null;
   /** Whether saves wait for their answer until this is false again. */
   hold = false;
+  /** How many saves have reached TMA Cloud and wait like that, or did. */
+  held = 0;
   /** How many answers to a save get lost: the file is stored, but the line is cut before the page hears of it. */
   loseAnswers = 0;
   /** What a page did that TMA Cloud never allows; each test ends by looking here. */
@@ -125,6 +127,7 @@ export class Cloud {
 
   async replace(file, theirs, req, res, body, json) {
     const { baseVersion, file: sent } = await form(req, body);
+    if (this.hold) this.held += 1;
     while (this.hold) await new Promise((done) => setTimeout(done, 50));
     if (this.loseAnswers > 0) {
       this.loseAnswers -= 1;
