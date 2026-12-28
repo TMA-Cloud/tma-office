@@ -1,4 +1,4 @@
-//! Fonts and dictionaries: downloaded once into `target/data/`, each checked against its SHA-256.
+//! Fonts, dictionaries and reading models: downloaded once into `target/data/`, each checked against its SHA-256.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -27,7 +27,9 @@ pub fn fetch() -> Outcome {
     println!("Downloading {} files into {FOLDER}/", missing.len());
     // One curl for all of them, so they share connections.
     let mut curl = Command::new("curl");
-    curl.args(["--fail", "--silent", "--show-error", "--location", "--retry", "3", "--parallel", "--create-dirs"]);
+    curl.args(["--fail", "--silent", "--show-error", "--location", "--parallel", "--create-dirs"]);
+    // GitHub refuses a burst of requests, and may ask to come back much later than a build can wait.
+    curl.args(["--parallel-max", "8", "--retry", "6", "--retry-max-time", "180", "--max-time", "300"]);
     for (file, _, url) in &missing {
         curl.arg("--output").arg(partial(file)).arg(url);
     }
