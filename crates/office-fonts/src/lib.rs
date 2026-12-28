@@ -161,6 +161,8 @@ async fn load(font: &'static str) -> Option<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    use skrifa::{FontRef, MetadataProvider as _};
+
     use super::*;
 
     #[test]
@@ -196,9 +198,8 @@ mod tests {
             return eprintln!("skipped: `cargo xtask data` downloads the fonts this needs");
         }
         let faces =
-            files.each_ref().map(|(font, file)| (*font, ttf_parser::Face::parse(file.as_ref().unwrap(), 0).unwrap()));
-        let drawn_by =
-            |c: char| faces.iter().filter(move |(_, face)| face.glyph_index(c).is_some()).map(|(font, _)| *font);
+            files.each_ref().map(|(font, file)| (*font, FontRef::new(file.as_ref().unwrap()).unwrap().charmap()));
+        let drawn_by = |c: char| faces.iter().filter(move |(_, face)| face.map(c).is_some()).map(|(font, _)| *font);
         let mut wrong = Vec::new();
         for c in ('\u{530}'..='\u{1ffff}').filter(|c| !is_shared(*c)) {
             let drawn: Vec<&str> = drawn_by(c).collect();

@@ -15,4 +15,4 @@ futures-util = { version = "0.3", default-features = false, features = ["alloc"]
 log = { workspace = true }
 
 [dev-dependencies]
-ttf-parser = "0.25"
+skrifa = { version = "0.50.0", default-features = false, features = ["std"] }
