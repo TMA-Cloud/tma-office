@@ -372,6 +372,9 @@ fn went_on(from: &Access, to: &Access) {
     with_store(|s| s.lost = false);
     page::set_document(&to.id, &to.name);
     page::notice(Tone::Info, &format!("Saved to TMA Cloud as {}", to.name), None);
+    if !to.may_edit {
+        return;
+    }
     let to = to.clone();
     wasm_bindgen_futures::spawn_local(async move {
         if let Err(e) = api::lock(&to.id, &to.user).await {
