@@ -37,6 +37,12 @@ impl Autosave {
         Self { on, ..Self::default() }
     }
 
+    /// Turning it on also tries again what was refused.
+    pub fn switch(&mut self, on: bool) {
+        self.on = on;
+        self.refused &= !on;
+    }
+
     pub fn input(&mut self, now: f64) {
         self.last_input = now;
     }
@@ -116,7 +122,10 @@ mod tests {
         assert!(!autosave.on_leaving(true));
         autosave.ended(Outcome::Unreachable, 0.0);
         assert_eq!(autosave.due_in(10_000.0, true), Some(0.0), "tried again");
-        autosave.on = false;
+        autosave.ended(Outcome::Refused, 0.0);
+        autosave.switch(false);
         assert_eq!(autosave.due_in(10_000.0, true), None);
+        autosave.switch(true);
+        assert_eq!(autosave.due_in(10_000.0, true), Some(0.0), "the person asked for it again");
     }
 }

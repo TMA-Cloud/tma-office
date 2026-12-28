@@ -77,6 +77,12 @@ pub async fn open(id: &str) -> Result<Access, Error> {
     })
 }
 
+/// The stored file's version now.
+pub async fn version(id: &str) -> Result<i64, Error> {
+    let info: Info = json(send("GET", &format!("/api/files/{}/info", encoded(id)), Body::None).await?).await?;
+    Ok(info.content_version)
+}
+
 /// A file this site serves beside the pages, such as a font.
 pub async fn fetch_file(path: &str) -> Result<Vec<u8>, Error> {
     bytes(send("GET", path, Body::None).await?).await

@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use craft::host::{FileError, Files, PendingPick, PickId, PickRequest, Picked, WriteIntent};
 use craft::platform::browser_files::BrowserFiles;
-use tma_host::store::{self, Reply};
+use tma_host::store::{self, Offer, Reply};
 
 pub struct CloudFiles {
     pub browser: Arc<BrowserFiles>,
@@ -27,17 +27,16 @@ impl Files for CloudFiles {
             return self.browser.save(request, bytes);
         }
         let ticket = self.ticket();
-        match store::offer(ticket.0, request.file_name.as_deref(), bytes, request.save_as) {
-            Ok(()) => ticket,
-            Err(bytes) => self.browser.save(request, bytes),
-        }
+        store::offer_later(Offer::new(ticket.0, request.file_name.unwrap_or_default(), bytes, request.save_as));
+        ticket
     }
 
     fn take_answer(&self, id: PickId) -> Option<Picked> {
         let ours = store::take_reply(id.0).map(|reply| match reply {
             Reply::Saved(name) => Picked::Saved { path: name.into(), file_type: None },
-            Reply::Failed(why) => Picked::Failed(why),
-            Reply::Cancelled => Picked::Cancelled,
+            Reply::Failed(why, _) => Picked::Failed(why),
+            Reply::Cancelled(_) | Reply::Copied => Picked::Cancelled,
+            Reply::Downloaded(name) => Picked::Downloaded(name),
         });
         ours.or_else(|| self.browser.take_answer(id))
     }

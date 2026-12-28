@@ -1,7 +1,6 @@
 //! Starts PdfCraft's editor on the page's canvas. The order of the setup follows PdfCraft's own web page
 //! (apps/pdfcraft-web, MIT OR Apache-2.0).
 
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -10,6 +9,7 @@ use craft::host::target::ShellInfo;
 use craft::platform::browser_files::BrowserFiles;
 use craft::platform::open::FileIntake;
 use craft::ui::InstallSpec;
+use craft::ui::dialog::HostedUnsavedChangesDialog;
 use craft::ui::runtime::env::SystemReader;
 use craft::window::system::NoWindows;
 use editor_shell::{Document, Editor, Letters, waker};
@@ -19,7 +19,10 @@ use pdfcraft_engine::{DocId, Document as Pdf};
 use pdfcraft_ui_egui::i18n::{AUTO, Lang, host_catalogs, normalize_pref};
 use pdfcraft_ui_egui::{APP_INFO, AppServices, PdfCraftApp, SaveTarget, fonts, settings};
 use tma_host::Access;
+use tma_host::plan::OpenNames;
 use tma_host::store::{self, Reply};
+
+use crate::saves::Saves;
 
 /// The width, in points, below which PdfCraft starts with its lists at the sides closed.
 const NARROW: f32 = 700.0;
@@ -53,39 +56,14 @@ fn build(ctx: &egui::Context, access: Access, bytes: Vec<u8>) -> Result<PdfEdito
     app.embedded = true;
     app.comment_prefs.author = access.author;
 
-    let state = Rc::new(State::default());
-    let (offered, name) = (state.clone(), Rc::new(RefCell::new(access.name.clone())));
-    let named = name.clone();
-    app.host_save = Some(Box::new(move |theirs, bytes, save_as| {
-        let name = if save_as { theirs.to_owned() } else { named.borrow().clone() };
-        offered.offer(&name, bytes, save_as);
-        Ok(())
-    }));
+    let saves = Rc::new(Saves::default());
+    let taken = saves.clone();
+    app.host_save = Some(Box::new(move |name, bytes, save_as| taken.take(name, bytes, save_as)));
     let mut letters = Letters::new(FontFamily::Proportional);
     letters.want(access.name.chars());
+    let name = access.name.clone();
     opens.open_bytes(access.name, bytes.into());
-    Ok(PdfEditor { app, ours: None, name, state, letters })
-}
-
-/// PdfCraft counts a document as saved once it handed it over; this knows what TMA Cloud said to it.
-#[derive(Default)]
-struct State {
-    tickets: Cell<u64>,
-    /// The save TMA Cloud hasn't answered yet.
-    sent: Cell<Option<u64>>,
-    /// Whether the last one failed, so TMA Cloud lacks what PdfCraft calls saved.
-    failed: Cell<bool>,
-}
-
-impl State {
-    fn offer(&self, name: &str, bytes: &[u8], save_as: bool) {
-        let ticket = self.tickets.get() + 1;
-        self.tickets.set(ticket);
-        match store::offer(ticket, Some(name), bytes.to_vec(), save_as) {
-            Ok(()) => self.sent.set(Some(ticket)),
-            Err(bytes) => store::download_copy(name, &bytes),
-        }
-    }
+    Ok(PdfEditor { app, ours: None, name, saves, letters })
 }
 
 struct PdfEditor {
@@ -93,8 +71,8 @@ struct PdfEditor {
     /// PdfCraft's id for the PDF from TMA Cloud, once it is open.
     ours: Option<DocId>,
     /// The name of TMA Cloud's file.
-    name: Rc<RefCell<String>>,
-    state: Rc<State>,
+    name: String,
+    saves: Rc<Saves>,
     letters: Letters,
 }
 
@@ -108,16 +86,51 @@ impl PdfEditor {
         self.active().filter(|doc| Some(doc.id) == self.ours)
     }
 
-    fn take_reply(&mut self) {
-        let Some(ticket) = self.state.sent.get() else { return };
-        let Some(reply) = store::take_reply(ticket) else { return };
-        self.state.sent.set(None);
-        match reply {
-            Reply::Saved(name) => {
-                self.state.failed.set(false);
-                *self.name.borrow_mut() = name;
+    /// Tells the saves of this pass which document is which: PdfCraft gives only a name with them.
+    fn before_pass(&self) {
+        let named = |id| self.app.session.get(id).map(|doc| doc.name.clone());
+        let docs = self.app.session.docs();
+        let dialogs = &self.app.dialogs;
+        self.saves.set_closing(dialogs.is_open::<HostedUnsavedChangesDialog>(), dialogs.is_empty());
+        self.saves.set_open(
+            self.name.clone(),
+            OpenNames {
+                ours: self.ours.and_then(named).unwrap_or_default(),
+                others: docs.iter().filter(|doc| Some(doc.id) != self.ours).map(|doc| doc.name.clone()).collect(),
+                in_front: Some(self.doc().is_some()),
+            },
+        );
+    }
+
+    fn take_reply(&mut self, ctx: &egui::Context) {
+        match self.saves.reply() {
+            Some(Reply::Saved(name)) => self.name = name,
+            Some(Reply::Failed(_, bytes) | Reply::Cancelled(bytes)) => self.not_saved(ctx, &bytes),
+            Some(Reply::Copied) => self.mark_changed(),
+            Some(Reply::Downloaded(_)) | None => {}
+        }
+    }
+
+    /// PdfCraft counts a document as saved once it handed it over, and closes it then if that was asked.
+    fn not_saved(&mut self, ctx: &egui::Context, bytes: &[u8]) {
+        if self.ours.and_then(|id| self.app.session.get(id)).is_none() {
+            match self.app.open_bytes(ctx, &self.name, None, bytes.to_vec()) {
+                Ok(()) => self.ours = self.active().map(|doc| doc.id),
+                Err(e) => {
+                    log::error!("couldn't open it again: {e}");
+                    store::download_copy(&self.name, bytes);
+                }
             }
-            Reply::Failed(_) | Reply::Cancelled => self.state.failed.set(true),
+        }
+        self.mark_changed();
+    }
+
+    fn mark_changed(&mut self) {
+        if store::view_only().is_none()
+            && let Some(id) = self.ours
+        {
+            let path = self.app.session.get(id).and_then(|doc| doc.path.clone());
+            self.app.session.mark_recovered(id, path);
         }
     }
 }
@@ -128,23 +141,19 @@ impl Editor for PdfEditor {
             self.ours = Some(self.active()?.id);
         }
         self.doc()?;
-        Some(self.name.borrow().clone())
+        Some(self.name.clone())
     }
 
     fn set_name(&mut self, name: &str) {
-        name.clone_into(&mut self.name.borrow_mut());
+        name.clone_into(&mut self.name);
     }
 
     fn unsaved(&self) -> bool {
-        self.doc().is_some_and(|doc| doc.dirty) || self.state.failed.get()
-    }
-
-    fn touched(&self) -> bool {
         self.doc().is_some_and(|doc| doc.dirty)
     }
 
     fn dirty(&self) -> bool {
-        self.state.failed.get() || self.app.session.docs().iter().any(|doc| doc.dirty)
+        self.app.session.docs().iter().any(|doc| doc.dirty)
     }
 
     /// Saving may have something to ask, such as whether a signature is final, so it waits for the person.
@@ -153,11 +162,13 @@ impl Editor for PdfEditor {
     }
 
     fn save(&mut self, ctx: &egui::Context) -> Result<(), String> {
+        self.before_pass();
         self.app.save_active(ctx, SaveTarget::InPlace);
         Ok(())
     }
 
     fn save_as(&mut self, ctx: &egui::Context) -> Result<(), String> {
+        self.before_pass();
         self.app.save_active(ctx, SaveTarget::As);
         Ok(())
     }
@@ -176,7 +187,8 @@ impl Editor for PdfEditor {
     }
 
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
-        self.take_reply();
+        self.take_reply(ctx);
+        self.before_pass();
         // On a phone a list on either side would leave the PDF a third of the screen.
         if self.ours.is_none() && ctx.content_rect().width() < NARROW {
             self.app.set_left_open(false);
@@ -187,6 +199,7 @@ impl Editor for PdfEditor {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame, _autosave: Option<&mut bool>) {
+        self.before_pass();
         self.app.ui(ui, frame);
     }
 }

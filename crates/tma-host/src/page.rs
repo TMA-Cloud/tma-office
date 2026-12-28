@@ -110,6 +110,13 @@ pub fn set_setting(name: &str, value: &str) {
     }
 }
 
+/// Opens the same document again; the browser asks first when changes would be lost.
+pub fn reload() {
+    if let Some(window) = web_sys::window() {
+        let _ = window.location().reload();
+    }
+}
+
 /// Whether the tab is not shown, and with it draws nothing.
 pub fn hidden() -> bool {
     document().is_some_and(|d| d.hidden())

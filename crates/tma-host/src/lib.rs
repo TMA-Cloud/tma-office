@@ -7,6 +7,7 @@ pub mod autosave;
 pub mod browser;
 mod http;
 pub mod page;
+pub mod plan;
 mod start;
 pub mod store;
 

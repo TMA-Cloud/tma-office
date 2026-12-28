@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use tma_host::Access;
 use tma_host::autosave::{Autosave, Outcome};
+use tma_host::browser;
 use tma_host::page::{self, Tone};
 use tma_host::store::{self, Format};
 use wasm_bindgen::JsCast as _;
@@ -18,6 +19,10 @@ const AUTOSAVE: &str = "autosave";
 pub trait Editor: 'static {
     /// The name the editor has for TMA Cloud's document, while that one is in front.
     fn in_front(&mut self) -> Option<String>;
+    /// Whether the save it just made is of TMA Cloud's document. Asked when the editor has shown that one.
+    fn saved_ours(&mut self, _name: &str, _save_as: bool) -> bool {
+        self.in_front().is_some()
+    }
     /// Gives TMA Cloud's document back the name it had.
     fn set_name(&mut self, name: &str);
     /// Whether TMA Cloud's document is in front and has changes no save has confirmed.
@@ -30,6 +35,10 @@ pub trait Editor: 'static {
     fn dirty(&self) -> bool;
     /// Whether AutoSave makes sense for it.
     fn saves_by_itself(&self) -> bool {
+        true
+    }
+    /// Whether it shows the AutoSave switch. Without one, AutoSave is on.
+    fn has_switch(&self) -> bool {
         true
     }
     /// Hands the document to the store. The editor itself says why it can't.
@@ -95,12 +104,13 @@ async fn start<E: Editor>(
         let name = document.access.name.clone();
         store::begin(document.access, document.format, document.view_only, waker(&cc.egui_ctx));
         let editor = build(cc)?;
+        let on = !editor.has_switch() || page::setting(AUTOSAVE).as_deref() != Some("off");
         Ok(Box::new(Shell {
             editor,
             dirty,
             name,
             old_name: Rc::default(),
-            autosave: Autosave::new(page::setting(AUTOSAVE).as_deref() != Some("off")),
+            autosave: Autosave::new(on),
             ctx: cc.egui_ctx.clone(),
             started: web_time::Instant::now(),
             theme: CloudTheme::default(),
@@ -108,8 +118,24 @@ async fn start<E: Editor>(
         }) as Box<dyn eframe::App>)
     };
     runner.start(canvas, options, Box::new(shell)).await.map_err(|e| format!("{e:?}"))?;
+    say_when_it_stops(runner.clone());
     save_when_hidden::<E>(runner);
     Ok(())
+}
+
+/// After a crash the editor stays on the page as it was, but does nothing any more.
+fn say_when_it_stops(runner: eframe::WebRunner) {
+    let told = Cell::new(false);
+    page::every(1_000, move || {
+        if runner.has_panicked() && !told.replace(true) {
+            let again: Rc<dyn Fn()> = Rc::new(page::reload);
+            page::notice(
+                Tone::Problem,
+                "The editor stopped working. What you changed after the last save is lost.",
+                Some(("Open it again", again)),
+            );
+        }
+    });
 }
 
 /// A hidden tab draws no frames, so the save that waits for a pause would never come.
@@ -163,7 +189,6 @@ impl<E: Editor> Shell<E> {
 
     fn follow_document(&mut self, ctx: &egui::Context) {
         let named = self.editor.in_front();
-        store::set_in_front(named.is_some());
         let in_front = named.is_some();
         if let Some(named) = named.filter(|named| *named != self.name) {
             self.name = named;
@@ -172,9 +197,7 @@ impl<E: Editor> Shell<E> {
                 self.rename(ctx);
             }
         }
-        if let Some(old) = self.old_name.take()
-            && in_front
-        {
+        if in_front && let Some(old) = self.old_name.take() {
             self.editor.set_name(&old);
             self.name = old;
         }
@@ -195,12 +218,47 @@ impl<E: Editor> Shell<E> {
     fn save(&mut self) {
         let before = self.now();
         let saved = store::by_itself(|| self.editor.save(&self.ctx));
+        self.hand_over();
         let after = self.now();
         self.autosave.started(after, after - before);
         if let Err(e) = saved {
-            log::warn!("not saved: {e}");
+            page::notice(Tone::Problem, &format!("Not saved. {e}"), None);
             self.autosave.ended(Outcome::Refused, 0.0);
         }
+    }
+
+    /// Passes on what the editor saved, now that it shows which document that was.
+    fn hand_over(&mut self) {
+        for offer in store::take_offers() {
+            if self.editor.saved_ours(&offer.name, offer.save_as) {
+                store::offer(offer);
+            } else {
+                store::download_other(offer);
+            }
+        }
+    }
+
+    fn save_as(&mut self, ctx: &egui::Context) {
+        if self.editor.in_front().is_none() {
+            return store::covered();
+        }
+        if let Err(e) = self.editor.save_as(ctx) {
+            log::warn!("Save As didn't start: {e}");
+        }
+        self.hand_over();
+    }
+
+    /// Links in a document open here, since eframe would let the new page change this one.
+    fn open_links(ctx: &egui::Context) {
+        ctx.output_mut(|output| {
+            output.commands.retain(|command| match command {
+                egui::OutputCommand::OpenUrl(link) => {
+                    browser::open_link(&link.url);
+                    false
+                }
+                _ => true,
+            });
+        });
     }
 
     fn save_when_due(&mut self, ctx: &egui::Context) {
@@ -243,13 +301,13 @@ impl<E: Editor> eframe::App for Shell<E> {
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         self.follow_document(ctx);
         self.editor.logic(ctx, frame);
+        self.hand_over();
         self.keep_view_only(ctx);
         self.save_when_due(ctx);
-        if store::take_save_as()
-            && let Err(e) = self.editor.save_as(ctx)
-        {
-            log::warn!("Save As didn't start: {e}");
+        if store::take_save_as() {
+            self.save_as(ctx);
         }
+        Self::open_links(ctx);
         self.dirty.set(self.editor.dirty());
         if self.turns.waiting() {
             ctx.request_repaint();
@@ -277,10 +335,12 @@ impl<E: Editor> eframe::App for Shell<E> {
             page::set_title(&open.name);
         }
         if on != self.autosave.on {
-            self.autosave.on = on;
+            self.autosave.switch(on);
             page::set_setting(AUTOSAVE, if on { "on" } else { "off" });
         }
+        self.hand_over();
         self.keep_view_only(&ctx);
         self.follow_document(&ctx);
+        Self::open_links(&ctx);
     }
 }

@@ -19,9 +19,15 @@ impl Error {
         Self { status: None, message: message.into() }
     }
 
-    /// Whether the same request may work later: no answer came, or the server is busy or starting.
+    /// Whether the same request may work later: no answer came, the server is busy or starting, or the person
+    /// signs in again.
     pub fn may_pass(&self) -> bool {
-        self.status.is_none_or(|status| status == 429 || status >= 500)
+        self.status.is_none_or(|status| status == 401 || status == 429 || status >= 500)
+    }
+
+    /// Whether TMA Cloud may have done what was asked all the same: the answer was lost, or a proxy gave up on it.
+    pub(crate) fn unanswered(&self) -> bool {
+        self.status.is_none_or(|status| status >= 500)
     }
 
     /// Someone else changed or holds the file.
@@ -101,4 +107,22 @@ pub(crate) async fn bytes(response: Response) -> Result<Vec<u8>, Error> {
     let cut = |_| Error::local("The download was cut off.");
     let buffer = JsFuture::from(response.array_buffer().map_err(cut)?).await.map_err(cut)?;
     Ok(js_sys::Uint8Array::new(&buffer).to_vec())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_may_pass_is_tried_again() {
+        let error = |status| Error { status, message: String::new() };
+        for status in [None, Some(401), Some(429), Some(503)] {
+            assert!(error(status).may_pass(), "{status:?}");
+        }
+        for status in [400, 403, 404, 409, 413, 422] {
+            assert!(!error(Some(status)).may_pass(), "{status}");
+        }
+        assert!(error(None).unanswered() && error(Some(504)).unanswered());
+        assert!(!error(Some(401)).unanswered() && !error(Some(409)).unanswered(), "surely not stored");
+    }
 }
