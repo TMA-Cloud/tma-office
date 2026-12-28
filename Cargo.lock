@@ -539,7 +539,7 @@ dependencies = [
 
 [[package]]
 name = "office-fonts"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "futures-util",
  "log",
@@ -549,7 +549,7 @@ dependencies = [
 
 [[package]]
 name = "office-package"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "quick-xml",
  "zip",
@@ -788,7 +788,7 @@ dependencies = [
 
 [[package]]
 name = "tma-host"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "js-sys",
  "log",
@@ -802,7 +802,7 @@ dependencies = [
 
 [[package]]
 name = "tma-office"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "axum",
  "base64",
@@ -1042,7 +1042,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "brotli",
  "sha2",
