@@ -8,6 +8,8 @@ use web_sys::{Document, Element, HtmlElement};
 
 /// How long a notice that asks for nothing stays, as in TMA Cloud's own apps.
 const NOTICE_MS: i32 = 4_000;
+/// Added for each letter of it, so a longer one can be read to its end.
+const LETTER_MS: i32 = 60;
 
 pub fn document() -> Option<Document> {
     web_sys::window()?.document()
@@ -194,7 +196,8 @@ fn try_notice(tone: Tone, text: &str, action: Option<Action>) -> Result<(), JsVa
     }
     document.body().ok_or("no body")?.append_child(&bar)?;
     if tone == Tone::Info {
-        after(NOTICE_MS, move || {
+        let reading = i32::try_from(text.len()).unwrap_or_default().saturating_mul(LETTER_MS);
+        after(NOTICE_MS.saturating_add(reading), move || {
             if SHOWN.with(Cell::get) == shown {
                 clear_notice();
             }
