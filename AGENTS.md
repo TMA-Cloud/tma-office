@@ -4,7 +4,7 @@ The office pages of [TMA Cloud](https://github.com/TMA-Cloud/TMA), in Rust: each
 and `tma-office` is the small server that hands them out. [README.md](README.md) lists the folders.
 
 ```
-browser  ->  TMA Cloud /office/word/edit/?file=ID  ->  tma-office:3200   the page itself
+browser  ->  TMA Cloud /office/excel/?file=ID  ->  tma-office:3200       the page itself
 browser  ->  TMA Cloud /api/files/...                                    the document, its lock and its saves
 ```
 
@@ -30,7 +30,7 @@ are used as in RFC 2119; when you depart from a SHOULD, say so and why.
    the test save before editing, the version sent with each save, the lock, the "saved" that waits for TMA Cloud's
    answer. A change to one of them needs a test.
 5. You MUST NOT present unsupported, partial or placeholder behaviour as working, in a page or in your report.
-6. You MUST NOT copy WordCraft's code into this repository. Use its public API; ask for what is missing there.
+6. You MUST NOT copy an ArtCraft editor's code into this repository. Use its public API; ask for what is missing there.
 7. You MUST keep secrets, personal details and real people's documents out of code, tests and requests to outside
    services. Report a vulnerability privately (`SECURITY.md`).
 
@@ -44,6 +44,11 @@ are used as in RFC 2119; when you depart from a SHOULD, say so and why.
 
 - **Hardcoded on purpose.** Port 3200, `/office/` and the API's paths are fixed here and in TMA Cloud. There are no
   settings; a change to one of them changes both repositories, tma-office first.
+- **Each editor is a Cargo workspace of its own** (`editors/<name>/`, with its own `Cargo.lock`), because each names its
+  own commits of craft-libs and egui and those can't be mixed. `editors/shell` holds what needs only egui; a file in
+  `editors/shared/` needs the editor's own types, so each editor compiles it with `#[path]`.
+- **The editors have no view-only mode.** `editors/shell` takes back a change to a document that may only be read
+  (`Editor::revert`), and the store refuses to save over it. Only Word has a page without an editor in it.
 - **TMA Cloud's API is the contract.** Only `crates/tma-host` calls it. A newer tma-office can meet an older TMA Cloud
   and the other way round, so a page reads only the fields it needs.
 - **The theme is TMA Cloud's.** `loading.mjs` reads it from the web app's `tma-prefs`, on the same address.
@@ -58,17 +63,18 @@ are used as in RFC 2119; when you depart from a SHOULD, say so and why.
 - **Comments are short and explain why**, in one line rather than a paragraph.
 - A source file stays under 400 lines of code and a function under 150.
 
-## Update WordCraft
+## Update an editor
 
-WordCraft and craft-libs are fixed to one commit each. Cargo ignores a dependency's `[patch]` table, so theirs is copied
-into ours, and Dependabot leaves all of them alone: they have to move together.
+An editor and craft-libs are fixed to one commit each. Cargo ignores a dependency's `[patch]` table, so theirs is copied
+into ours, and Dependabot leaves all of them alone: they have to move together. One editor at a time:
 
-1. Set WordCraft's new commit in every `rev` in `Cargo.toml`, and craft-libs' to the one WordCraft's own `Cargo.toml` names.
-2. Copy WordCraft's `[patch.crates-io]` table over ours, with full addresses.
-3. Compare its web start-up (`apps/wordcraft-web/`) with `editors/word/edit/src/editor.rs`.
-4. `cargo xtask ci`, then `cargo run -p word-check --example sweep -- <folder of Word files>`: no file may lose more than
-   before.
-5. Build the pages, compare their size, and edit and save a document in each browser.
+1. Set its new commit in every `rev` in `editors/<name>/Cargo.toml`, and craft-libs' to the one its own `Cargo.toml` names.
+2. Copy its `[patch.crates-io]` table over ours, with full addresses.
+3. Compare its web start-up (`apps/<editor>-web/`) with our `editor.rs`. For PdfCraft, also its OCR worker and the models
+   it asks for with `editors/pdf/ocr` and `xtask/downloads.tsv`.
+4. `cargo xtask check <name>`, then, except for PDF, `cargo run -p <name>-check --example sweep -- <folder of files>` in
+   `editors/<name>`: no file may lose more than before.
+5. Build the page, compare its size, and edit and save a document in each browser.
 
 ## Before you finish
 
@@ -76,10 +82,11 @@ into ours, and Dependabot leaves all of them alone: they have to move together.
 | -------------------- | ------------------------------------------------------------------------------------------- |
 | Format, lint, test   | `cargo xtask ci`                                                                            |
 | Format everything    | `cargo xtask fmt`                                                                           |
-| Pages                | `cargo xtask pages`, then try the change in a browser                                       |
+| One part only        | `cargo xtask check <part>`: shared, word, excel, powerpoint or pdf                          |
+| Pages                | `cargo xtask pages [part]`, then try the change in a browser                                |
 | In the browsers      | `cargo run -p tma-office`, and `npm ci && xvfb-run -a npm test` in `tests/browser/`         |
 | Image                | `docker build -t tma-office .`                                                              |
-| Dependencies, pages  | `cargo deny check`                                                                          |
+| Dependencies, pages  | `cargo deny check`, and with `--manifest-path editors/<name>/Cargo.toml` for each editor    |
 | Dependencies, server | `cargo deny --manifest-path apps/server/Cargo.toml --target x86_64-unknown-linux-gnu check` |
 
 ## Releases
