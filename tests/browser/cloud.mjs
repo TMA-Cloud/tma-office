@@ -2,6 +2,12 @@
 // passed on to the tma-office under test. Answers have the shape of TMA Cloud's own.
 import http from 'node:http';
 
+/** What TMA Cloud adds to the policy of a page; the browser keeps to both. */
+const SITE_POLICY =
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'; object-src 'none'; " +
+  "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; " +
+  "frame-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+
 const OFFICE = new URL(process.env.TMA_OFFICE ?? 'http://127.0.0.1:3200');
 export const ME = { id: 'me', email: 'ada@example.test', name: 'Ada' };
 
@@ -90,6 +96,8 @@ async function form(req, body) {
 function passOn(req, res) {
   const { hostname, port } = OFFICE;
   const onward = http.request({ hostname, port, path: req.url, method: req.method, headers: req.headers }, (answer) => {
+    const policy = answer.headers['content-security-policy'];
+    if (policy) answer.headers['content-security-policy'] = [policy, SITE_POLICY];
     res.writeHead(answer.statusCode, answer.headers);
     answer.pipe(res);
   });
