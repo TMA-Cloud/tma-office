@@ -43,9 +43,13 @@ pub fn set_document(id: &str, name: &str) {
 }
 
 pub(crate) fn blob(data: &[u8]) -> Result<web_sys::Blob, JsValue> {
+    typed_blob(data, "application/octet-stream")
+}
+
+pub(crate) fn typed_blob(data: &[u8], kind: &str) -> Result<web_sys::Blob, JsValue> {
     let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(data));
     let options = web_sys::BlobPropertyBag::new();
-    options.set_type("application/octet-stream");
+    options.set_type(kind);
     web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &options)
 }
 

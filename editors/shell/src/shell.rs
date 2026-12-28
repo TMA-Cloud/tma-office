@@ -21,17 +21,25 @@ pub trait Editor: 'static {
     fn set_name(&mut self, name: &str);
     /// Whether TMA Cloud's document is in front and has changes no save has confirmed.
     fn unsaved(&self) -> bool;
+    /// Whether the person began to change the document, for one that may only be read.
+    fn touched(&self) -> bool {
+        self.unsaved()
+    }
     /// Whether any document has unsaved changes, so leaving the page must ask.
     fn dirty(&self) -> bool;
+    /// Whether AutoSave makes sense for it.
+    fn saves_by_itself(&self) -> bool {
+        true
+    }
     /// Hands the document to the store. The editor itself says why it can't.
-    fn save(&mut self) -> Result<(), String>;
-    fn save_as(&mut self) -> Result<(), String>;
+    fn save(&mut self, ctx: &egui::Context) -> Result<(), String>;
+    fn save_as(&mut self, ctx: &egui::Context) -> Result<(), String>;
     /// Takes back every change since the document was opened.
     fn revert(&mut self);
     fn input(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput);
-    fn logic(&mut self, ctx: &egui::Context);
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame);
     /// Draws the editor; `autosave` is the state of its AutoSave switch, `None` where it has no meaning.
-    fn ui(&mut self, ui: &mut egui::Ui, autosave: Option<&mut bool>);
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame, autosave: Option<&mut bool>);
 }
 
 /// A wake that asks for a frame; callable from any task.
@@ -92,6 +100,7 @@ async fn start<E: Editor>(
             name,
             old_name: Rc::default(),
             autosave: Autosave::new(page::setting(AUTOSAVE).as_deref() != Some("off")),
+            ctx: cc.egui_ctx.clone(),
             started: web_time::Instant::now(),
             theme: CloudTheme::default(),
         }) as Box<dyn eframe::App>)
@@ -134,6 +143,7 @@ struct Shell<E> {
     /// The name to go back to after TMA Cloud refused a new one.
     old_name: Rc<Cell<Option<String>>>,
     autosave: Autosave,
+    ctx: egui::Context,
     started: web_time::Instant,
     theme: CloudTheme,
 }
@@ -143,9 +153,9 @@ impl<E: Editor> Shell<E> {
         self.started.elapsed().as_secs_f64() * 1000.0
     }
 
-    /// Whether TMA Cloud lacks changes of its document, with no save of them under way.
+    /// Whether AutoSave has something to save, with no save under way.
     fn unsaved(&self) -> bool {
-        store::view_only().is_none() && self.editor.unsaved() && !store::saving()
+        store::view_only().is_none() && self.editor.saves_by_itself() && self.editor.unsaved() && !store::saving()
     }
 
     fn follow_document(&mut self, ctx: &egui::Context) {
@@ -181,7 +191,7 @@ impl<E: Editor> Shell<E> {
 
     fn save(&mut self) {
         let before = self.now();
-        let saved = store::by_itself(|| self.editor.save());
+        let saved = store::by_itself(|| self.editor.save(&self.ctx));
         let after = self.now();
         self.autosave.started(after, after - before);
         if let Err(e) = saved {
@@ -203,7 +213,7 @@ impl<E: Editor> Shell<E> {
 
     /// The editors have no read-only state, so a change to a view-only document is taken back.
     fn keep_view_only(&mut self, ctx: &egui::Context) {
-        if let Some(why) = store::view_only().filter(|_| self.editor.unsaved()) {
+        if let Some(why) = store::view_only().filter(|_| self.editor.touched()) {
             self.editor.revert();
             page::notice(Tone::Info, &format!("View only. {why}"), None);
             ctx.request_repaint();
@@ -227,13 +237,13 @@ impl<E: Editor> eframe::App for Shell<E> {
         Some(self)
     }
 
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         self.follow_document(ctx);
-        self.editor.logic(ctx);
+        self.editor.logic(ctx, frame);
         self.keep_view_only(ctx);
         self.save_when_due(ctx);
         if store::take_save_as()
-            && let Err(e) = self.editor.save_as()
+            && let Err(e) = self.editor.save_as(ctx)
         {
             log::warn!("Save As didn't start: {e}");
         }
@@ -251,11 +261,11 @@ impl<E: Editor> eframe::App for Shell<E> {
         self.editor.input(ctx, raw);
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.follow_document(&ctx);
         let mut on = self.autosave.on;
-        self.editor.ui(ui, store::view_only().is_none().then_some(&mut on));
+        self.editor.ui(ui, frame, store::view_only().is_none().then_some(&mut on));
         if on != self.autosave.on {
             self.autosave.on = on;
             page::set_setting(AUTOSAVE, if on { "on" } else { "off" });

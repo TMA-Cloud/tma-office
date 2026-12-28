@@ -150,11 +150,11 @@ impl Editor for Word {
         self.dirty.get()
     }
 
-    fn save(&mut self) -> Result<(), String> {
+    fn save(&mut self, _ctx: &egui::Context) -> Result<(), String> {
         self.run("file.save")
     }
 
-    fn save_as(&mut self) -> Result<(), String> {
+    fn save_as(&mut self, _ctx: &egui::Context) -> Result<(), String> {
         self.run("file.saveAs")
     }
 
@@ -169,7 +169,7 @@ impl Editor for Word {
         embed::before_input(ctx, |out| self.app.frame_input(out));
     }
 
-    fn logic(&mut self, ctx: &egui::Context) {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if self.fonts.take_added() {
             self.app.session.relayout();
         }
@@ -179,7 +179,7 @@ impl Editor for Word {
         self.settings.lock().tick(web_time::Instant::now());
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, autosave: Option<&mut bool>) {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame, autosave: Option<&mut bool>) {
         let ((), drawn) = inspect::record(ui, egui::Id::unique("tma-editor"), |ui| self.app.ui(ui));
         if let Some(on) = autosave
             && switch::show(ui, drawn.as_ref(), *on)

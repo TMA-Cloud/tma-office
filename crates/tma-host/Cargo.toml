@@ -18,6 +18,7 @@ wasm-bindgen = { workspace = true }
 wasm-bindgen-futures = { workspace = true }
 web-time = "1.1"
 web-sys = { workspace = true, features = [
-  "AbortSignal", "Blob", "BlobPropertyBag", "CssStyleDeclaration", "Document", "Element", "Event", "EventTarget", "FormData", "Headers", "HtmlAnchorElement",
-  "HtmlButtonElement", "HtmlDialogElement", "HtmlElement", "HtmlInputElement", "History", "Location", "Node", "Request", "RequestInit", "Response", "Storage", "Url", "UrlSearchParams", "Window",
+  "AbortSignal", "Blob", "BlobPropertyBag", "Clipboard", "ClipboardItem", "CssStyleDeclaration", "Document", "Element", "Event", "EventTarget", "File", "FileList",
+  "FormData", "Headers", "HtmlAnchorElement", "HtmlButtonElement", "HtmlDialogElement", "HtmlElement", "HtmlIFrameElement", "HtmlInputElement", "History", "Location",
+  "Navigator", "Node", "Request", "RequestInit", "Response", "Storage", "Url", "UrlSearchParams", "Window",
 ] }

@@ -36,6 +36,21 @@ pub async fn open_to_edit(
     instead
 }
 
+/// Asks for the document as [`open_to_edit`] does, for an editor that also shows it when it may only be
+/// read. Answers why, as a sentence.
+pub async fn open_in_editor(
+    id: &str,
+    unsafe_to_edit: impl FnOnce(&str, &[u8]) -> Option<String>,
+) -> Result<(Access, Vec<u8>, Option<String>), Error> {
+    match open_to_edit(id, unsafe_to_edit).await? {
+        Start::Edit(access, bytes) => Ok((access, bytes, None)),
+        Start::ViewOnly(access, why) => {
+            let bytes = api::download(id).await?;
+            Ok((access, bytes, Some(why)))
+        }
+    }
+}
+
 /// Holds the open file's lock while the page is open and says so when it is lost.
 pub fn keep_lock() {
     page::every(RENEW_LOCK_MS, || {
