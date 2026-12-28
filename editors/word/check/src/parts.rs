@@ -5,7 +5,8 @@ use office_package::{BytesStart, Contents, Look, Package, prefixed};
 const FIELD: &str = "a field";
 
 /// Elements whose disappearance means content was lost, with the words a person would use.
-const COUNTED: [(&str, &str); 14] = [
+const COUNTED: [(&str, &str); 15] = [
+    ("p", "a paragraph break"),
     ("tbl", "a table"),
     ("drawing", "a drawing"),
     ("pict", "a drawing"),
