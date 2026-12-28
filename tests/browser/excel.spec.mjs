@@ -72,9 +72,26 @@ test('a workbook that would lose something is view-only and says why', async ({ 
   expect(cloud.files.get('old').lock).toBeNull();
 });
 
+test('letters that come faster than the page draws are all kept', async ({ page, cloud }) => {
+  await open(page, cloud);
+  // All in one frame, as on a page too slow to draw between two keys.
+  await page.evaluate(() => {
+    const field = document.querySelector('canvas + input');
+    for (const letter of 'Rent and power') {
+      field.value += letter;
+      field.dispatchEvent(new InputEvent('input', { data: letter, inputType: 'insertText', bubbles: true }));
+    }
+  });
+  await page.waitForTimeout(500);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => cloud.saves.length, { timeout: 20_000 }).toBe(1);
+  expect(saved(cloud).A1).toBe('Rent and power');
+});
+
 test('a phone changes a cell @phone', async ({ page, cloud, isMobile }) => {
   test.skip(!isMobile, 'typing with a keyboard has its own tests');
-  await open(page, cloud);
+  await page.goto(`${cloud.url}/office/excel/?file=budget`);
+  await ready(page);
   const { width, height } = page.viewportSize();
   await page.touchscreen.tap(width / 2, height * 0.6);
   await page.waitForTimeout(1000);

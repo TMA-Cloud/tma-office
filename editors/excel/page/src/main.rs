@@ -9,6 +9,8 @@ mod prefs;
 mod stand_ins;
 #[cfg(target_arch = "wasm32")]
 mod start;
+#[cfg(any(test, target_arch = "wasm32"))]
+mod steps;
 
 #[cfg(target_arch = "wasm32")]
 fn main() {

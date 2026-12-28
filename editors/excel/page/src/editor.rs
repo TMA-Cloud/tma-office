@@ -20,6 +20,7 @@ use tma_host::{Access, browser, page};
 
 use crate::prefs::Settings;
 use crate::stand_ins::StandIns;
+use crate::steps::Steps;
 
 pub async fn start(document: Document, bytes: Vec<u8>) {
     let access = document.access.clone();
@@ -75,6 +76,7 @@ fn build(ctx: &egui::Context, access: Access, bytes: Vec<u8>, letters: BTreeSet<
         sent: Vec::new(),
         fonts,
         stand_ins: StandIns::default(),
+        steps: Steps::default(),
     }
 }
 
@@ -142,6 +144,7 @@ struct Excel {
     sent: Vec<(u64, Arc<Workbook>)>,
     fonts: Letters,
     stand_ins: StandIns,
+    steps: Steps,
 }
 
 impl Excel {
@@ -281,6 +284,8 @@ impl Editor for Excel {
     }
 
     fn input(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
+        let editing = self.app.editor.is_some() || ctx.text_edit_focused();
+        self.steps.take_one(&mut raw.events, editing);
         self.fonts.follow(&raw.events);
         self.app.raw_input_hook(ctx, raw);
         self.app.before_input(ctx);
@@ -296,6 +301,9 @@ impl Editor for Excel {
         self.stand_ins.follow(ctx, state, || self.app.used_fonts());
         self.stand_ins.show(ctx);
         self.settings.store(&self.app);
+        if self.steps.waiting() {
+            ctx.request_repaint();
+        }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame, autosave: Option<&mut bool>) {
