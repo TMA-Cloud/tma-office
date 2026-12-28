@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { docx, rich, textOf } from './docx.mjs';
-import { AUTOSAVE, expect, MIXED, noAutosave, ready, save, test, typeAtOnce } from './page.mjs';
+import { AUTOSAVE, drawn, expect, MIXED, noAutosave, ready, save, test, typeAtOnce } from './page.mjs';
 
 test.beforeEach(({ cloud }) => {
   cloud.add('letter', 'Letter.docx', docx('The first line of the letter', 'and the second one'));
@@ -123,6 +123,36 @@ test('letters that come faster than the page draws keep their order', async ({ p
   await edit(page, cloud);
   await typeAtOnce(page, MIXED);
   await expect.poll(() => lastText(cloud), AUTOSAVE).toContain(MIXED);
+});
+
+test('copied and cut words keep their formatting', async ({ page, context, browserName, cloud }) => {
+  // Only Chromium lets a test read the clipboard.
+  test.skip(browserName !== 'chromium', 'the clipboard can only be read in Chromium');
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: cloud.url });
+  await edit(page, cloud);
+  const clipboard = () =>
+    page.evaluate(async () => {
+      const [item] = await navigator.clipboard.read();
+      const read = async (type) => (item.types.includes(type) ? (await item.getType(type)).text() : '');
+      return { text: await read('text/plain'), html: await read('text/html') };
+    });
+  // Of the keys of one frame, WordCraft takes Ctrl+B last.
+  await page.keyboard.press('ControlOrMeta+b');
+  await drawn(page);
+  await page.keyboard.type('Strong');
+  await drawn(page);
+  for (let letter = 0; letter < 'Strong'.length; letter += 1) await page.keyboard.press('Shift+ArrowLeft');
+  for (const key of ['c', 'x']) {
+    await page.evaluate(() => navigator.clipboard.writeText(''));
+    await drawn(page);
+    await page.keyboard.press(`ControlOrMeta+${key}`);
+    // A read fails while the browser is still writing.
+    await expect(async () => {
+      const { text, html } = await clipboard();
+      expect(text.trim()).toBe('Strong');
+      expect(html).toMatch(/<(b|strong)>Strong</);
+    }).toPass({ timeout: 15_000 });
+  }
 });
 
 test('a pause in typing saves by itself', async ({ page, cloud }) => {

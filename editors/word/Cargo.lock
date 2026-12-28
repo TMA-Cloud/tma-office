@@ -8103,6 +8103,7 @@ dependencies = [
  "editor-shell",
  "eframe",
  "egui",
+ "js-sys",
  "log",
  "office-fonts",
  "serde_json",

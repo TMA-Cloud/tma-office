@@ -9,7 +9,7 @@ use std::time::Duration;
 use craft::host::{Host, Wake};
 use craft::platform::appearance::SystemReader;
 use craft::platform::browser_files::BrowserFiles;
-use craft::platform::clipboard::{Clipboard, ClipboardError, EventClipboard, Flavor, TEXT};
+use craft::platform::clipboard::{Clipboard, EventClipboard};
 use craft::platform::open::{DroppedFile, FileIntake};
 use craft::print::spool::Spool;
 use craft::settings::{LocalStorageFiles, Location, OpenOptions, SettingsStore, SharedSettings};
@@ -25,6 +25,7 @@ use wordcraft_engine::Session;
 use wordcraft_ui_egui::prefs::Prefs;
 use wordcraft_ui_egui::{Services, WordApp};
 
+use crate::clipboard::copy_out;
 use crate::cloud_files::CloudFiles;
 use crate::fonts;
 use crate::spelling::Spelling;
@@ -94,13 +95,6 @@ fn build(ctx: &egui::Context, access: Access, bytes: Vec<u8>, loaded: Vec<Font>)
     app.session.author = author;
     sender.dropped(vec![file]);
     Word { app, settings, name, ours: None, dirty, fonts: Fonts::new(loaded), spelling: Spelling::default() }
-}
-
-/// eframe's text copy is the browser's only clipboard write.
-fn copy_out(ctx: &egui::Context, flavors: &[Flavor]) -> Result<usize, ClipboardError> {
-    let (index, text) = flavors.iter().enumerate().find(|(_, f)| f.mime == TEXT).ok_or(ClipboardError::NoFormat)?;
-    ctx.copy_text(String::from_utf8_lossy(&text.data).into_owned());
-    Ok(index)
 }
 
 struct Word {

@@ -23,7 +23,11 @@ craft = { workspace = true, features = ["font-manager", "platform-browser", "pla
 egui = { workspace = true }
 # `wgpu` draws with WebGPU, or WebGL2 where there is none.
 eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit"] }
+js-sys = { workspace = true }
 log = { workspace = true }
 serde_json = { workspace = true }
 wasm-bindgen-futures = { workspace = true }
 web-time = "1.1"
+
+[dev-dependencies]
+craft = { workspace = true, features = ["platform-clipboard"] }

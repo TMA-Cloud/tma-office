@@ -2,8 +2,12 @@
 //! whether the document may be edited, hands it over, and stores what it saves.
 
 #[cfg(target_arch = "wasm32")]
+mod clipboard;
+#[cfg(target_arch = "wasm32")]
 #[path = "../../../shared/cloud_files.rs"]
 mod cloud_files;
+#[cfg(any(target_arch = "wasm32", test))]
+mod copy_formats;
 #[cfg(target_arch = "wasm32")]
 mod editor;
 #[cfg(target_arch = "wasm32")]
