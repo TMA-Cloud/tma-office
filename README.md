@@ -14,11 +14,12 @@ team, each used as a library at one fixed commit; see [THIRD-PARTY.md](THIRD-PAR
 | Page                              | Edits                  | Shows only                      |
 | --------------------------------- | ---------------------- | ------------------------------- |
 | `/office/word/edit/`, `.../view/` | docx, docm, dotx, dotm | doc, dot                        |
-| `/office/excel/`                  | xlsx, xlsm, xltx, xltm | xls, xlt, xlsb, ods             |
+| `/office/excel/`                  | xlsx, xlsm, xltx, xltm | xls, xlt, xlsb, ods, csv, tsv   |
 | `/office/powerpoint/`             | pptx, potx, ppsx       | ppt, pps, pot, pptm, potm, ppsm |
 | `/office/pdf/`                    | pdf                    |                                 |
 
-A file that an edit would harm is shown only too, and the page says why.
+A file that an edit would harm is shown only too, and the page says why. Of an ods file only the values are shown: a copy
+saved from it has the results of its formulas, not the formulas.
 
 | Folder               | What it is                                                                                       |
 | -------------------- | ------------------------------------------------------------------------------------------------ |
@@ -48,7 +49,9 @@ cargo run --release -p tma-office # serve them on http://127.0.0.1:3200/office/
 The pages need TMA Cloud in front of them. In a checkout of TMA Cloud, `cargo xtask demo` starts one on
 <http://127.0.0.1:3100> that finds this server by itself.
 
-`docker build -t tma-office .` builds the image. It takes a while: the released pages are optimized as a whole.
+`docker build -t tma-office .` builds the image. It takes a while: the released pages are optimized as a whole. With the
+pages already in `dist/` from `cargo xtask pages --release`, `docker build --build-context pages=dist -t tma-office .`
+takes minutes.
 
 ## License
 

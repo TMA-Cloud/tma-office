@@ -23,20 +23,23 @@ docker exec "$name" tma-office healthcheck || fail "its own health check does no
 
 for page in word/edit word/view excel powerpoint pdf; do
   html=$(curl -fsS "$base/office/$page/") || fail "no $page page"
-  # What the page loads, packed, since the image holds no plain copy of the large files.
+  # The image holds it as brotli only; a browser on plain http asks for gzip.
   wasm=$(grep -oE "/office/$page/[A-Za-z0-9_-]+\.wasm" <<<"$html" | head -n1)
   [ -n "$wasm" ] || fail "the $page page loads no WebAssembly"
   for encoding in br gzip; do
-    type=$(curl -fsS -o /dev/null -w '%{content_type}' -H "Accept-Encoding: $encoding" "$base$wasm") ||
-      fail "no $encoding copy of $wasm"
-    [ "$type" = application/wasm ] || fail "$wasm came as $type"
+    got=$(curl -fsS -o /dev/null -w '%{content_type} %header{content-encoding}' -H "Accept-Encoding: $encoding" "$base$wasm") ||
+      fail "no $wasm as $encoding"
+    [ "$got" = "application/wasm $encoding" ] || fail "$wasm came as $got"
   done
+  plain=$(curl -fsS "$base$wasm" | sha256sum)
+  unpacked=$(curl -fsS -H 'Accept-Encoding: gzip' "$base$wasm" | gunzip | sha256sum)
+  [ "$plain" = "$unpacked" ] || fail "$wasm is another file as gzip"
   headers=$(curl -fsSI "$base/office/$page/")
   grep -qi "^content-security-policy: .*'sha256-" <<<"$headers" ||
     fail "the $page page has no security policy for its script"
 done
 
-curl -fsS -o /dev/null -H 'Accept-Encoding: gzip' "$base/office/fonts/arabic.ttf" || fail "no fonts"
-curl -fsS -o /dev/null -H 'Accept-Encoding: gzip' "$base/office/dictionaries/es.dic" || fail "no dictionaries"
+curl -fsS -o /dev/null "$base/office/fonts/arabic.ttf" || fail "no fonts"
+curl -fsS -o /dev/null "$base/office/dictionaries/es.dic" || fail "no dictionaries"
 curl -fsS -o /dev/null "$base/office/pdf/models/text-detection.onnx" || fail "no models to read scanned pages with"
 echo "✓ $image serves every page"
