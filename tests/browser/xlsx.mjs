@@ -25,8 +25,8 @@ export function xlsx(rows, extra = {}) {
   });
 }
 
-/** The cells of the first sheet: a formula as `=…`, anything else as its value. */
-export function cellsOf(file) {
+/** The cells of the first sheet: a formula as `=…`, or as what it came to if `results`, anything else as its value. */
+export function cellsOf(file, results = false) {
   const texts = [];
   try {
     const shared = unzip(file, 'xl/sharedStrings.xml').toString('utf8');
@@ -40,7 +40,7 @@ export function cellsOf(file) {
     const at = attributes.match(/r="(\w+)"/)[1];
     const formula = inside.match(/<f[^>]*>([^<]*)<\/f>/)?.[1];
     const value = inside.match(/<v>([^<]*)<\/v>/)?.[1];
-    cells[at] = formula ? `=${formula}` : / t="s"/.test(` ${attributes}`) ? texts[value] : value;
+    cells[at] = formula && !results ? `=${formula}` : / t="s"/.test(` ${attributes}`) ? texts[value] : value;
   }
   return cells;
 }

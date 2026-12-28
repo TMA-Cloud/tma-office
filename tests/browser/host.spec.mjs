@@ -12,21 +12,32 @@ const pages = {
   pdf: ['Lease.pdf', () => pdf('Hello')],
 };
 
-/** How bright the bar at the top is. It is drawn, so its colour is read from a picture of it. */
-async function brightness(page) {
-  const { width } = page.viewportSize();
-  const picture = await page.screenshot({ clip: { x: width / 2, y: 40, width: 60, height: 20 } });
+/** The pixels of a part of the page, each as [red, green, blue]. */
+async function pixels(page, clip) {
+  const picture = await page.screenshot({ clip });
   return page.evaluate(
     async (bytes) => {
       const image = await createImageBitmap(new Blob([new Uint8Array(bytes)]));
       const copy = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
       const pen = copy.getContext('2d');
       pen.drawImage(image, 0, 0);
-      const data = pen.getImageData(0, 0, image.width, image.height).data.filter((_, i) => i % 4 !== 3);
-      return data.reduce((sum, v) => sum + v, 0) / data.length;
+      const { data } = pen.getImageData(0, 0, image.width, image.height);
+      return Array.from({ length: data.length / 4 }, (_, i) => [...data.slice(i * 4, i * 4 + 3)]);
     },
     [...picture],
   );
+}
+
+/** How bright the bar at the top is. It is drawn, so its color is read from a picture of it. */
+async function brightness(page) {
+  const values = (await pixels(page, { x: page.viewportSize().width / 2, y: 40, width: 60, height: 20 })).flat();
+  return values.reduce((sum, v) => sum + v, 0) / values.length;
+}
+
+/** How many colors the top of the page has: a blank one has one. */
+async function colors(page) {
+  const top = await pixels(page, { x: 0, y: 0, width: page.viewportSize().width, height: 150 });
+  return new Set(top.map(String)).size;
 }
 
 for (const [path, [name, make]] of Object.entries(pages)) {
@@ -38,6 +49,19 @@ for (const [path, [name, make]] of Object.entries(pages)) {
     await ready(page);
     // The browser asks for dark.
     expect(await brightness(page)).toBeGreaterThan(180);
+    expect(await colors(page), 'and something is drawn').toBeGreaterThan(20);
     await expect(page).toHaveTitle(`${name} - TMA Cloud`);
   });
 }
+
+test('a theme chosen in TMA Cloud shows in a page that is open', async ({ page, context, cloud }) => {
+  cloud.add('file', 'Letter.docx', docx('Hello'));
+  await page.goto(`${cloud.url}/office/word/edit/?file=file`);
+  await ready(page);
+  const light = await brightness(page);
+  const web = await context.newPage();
+  await web.goto(`${cloud.url}/office/word/view/`);
+  await web.evaluate(() => localStorage.setItem('tma-prefs', '(theme:Dark,grid_view:false)'));
+  await page.bringToFront();
+  await expect.poll(() => brightness(page)).toBeLessThan(light / 2);
+});

@@ -9,15 +9,26 @@ export const test = base.extend({
     const cloud = await new Cloud().start();
     await use(cloud);
     cloud.stop();
+    expect(cloud.mistakes, 'TMA Cloud refuses what is not allowed').toEqual([]);
   },
 });
 
 /** Waits until the editor has drawn its document. */
 export async function ready(page) {
+  await expect(page.locator('#editor')).toBeAttached();
   await expect(page.locator('#status')).toBeHidden({ timeout: 90_000 });
   await page.waitForTimeout(1500);
 }
 
+/** Waits until the editor has drawn what the last step did: half a second, and longer where a frame takes that long. */
+export async function drawn(page) {
+  await page.waitForTimeout(500);
+  await page.evaluate(async () => {
+    for (let frame = 0; frame < 10; frame += 1) await new Promise(requestAnimationFrame);
+  });
+}
+
+/** Saves by hand. */
 export const save = (page) => page.keyboard.press('ControlOrMeta+s');
 
 /** Types all of `text` between two frames, as on a page too slow to draw in between. What is not on an English
@@ -37,7 +48,27 @@ export async function typeAtOnce(page, text) {
     },
     [...text],
   );
-  await page.waitForTimeout(1000);
+  await page.waitForTimeout(500);
+  await drawn(page);
+}
+
+/** Keeps what the page makes for the computer, for [`downloaded`]. Not every browser finishes a download here. */
+export const watchDownloads = (page) =>
+  page.addInitScript(() => {
+    const make = URL.createObjectURL;
+    URL.createObjectURL = (blob) => {
+      window.lastMade = blob;
+      return make.call(URL, blob);
+    };
+  });
+
+/** What `act` makes the page download: its name and bytes. */
+export async function downloaded(page, act) {
+  const download = page.waitForEvent('download');
+  await act();
+  const name = (await download).suggestedFilename();
+  const bytes = await page.evaluate(async () => [...new Uint8Array(await window.lastMade.arrayBuffer())]);
+  return { name, bytes: Buffer.from(bytes) };
 }
 
 /** Letters of both kinds, in turns. */

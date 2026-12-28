@@ -1,4 +1,5 @@
-import { expect, MIXED, ready, save, test, typeAtOnce } from './page.mjs';
+import { readFileSync } from 'node:fs';
+import { drawn, expect, MIXED, ready, save, test, typeAtOnce } from './page.mjs';
 import { cellsOf, xlsx } from './xlsx.mjs';
 
 const rows = [
@@ -35,6 +36,7 @@ test('a changed cell is saved and formulas follow', async ({ page, cloud }) => {
   await expect(page.locator('#notice')).toContainText('Saved to TMA Cloud');
   expect(cloud.saves[0].baseVersion).toBe(1);
   expect(saved(cloud)).toEqual({ A1: 'Rent', B1: '1000', A2: 'Food', B2: '350', A3: 'Total', B3: '=B1+B2' });
+  expect(cellsOf(cloud.saves[0].bytes, true).B3).toBe('1350');
 
   // The next save names the version this one made, and comes by itself.
   await type(page, '400');
@@ -50,6 +52,7 @@ test('a second window can only read, until it saves a file of its own', async ({
   await expect(second.locator('#notice')).toContainText('View only. You are editing this document in another window', {
     timeout: 90_000,
   });
+  await expect(second.locator('#notice'), 'what comes next is a notice of its own').toBeHidden({ timeout: 20_000 });
   await open(second, cloud);
   await type(second, 'Mine');
   await expect(second.locator('#notice')).toContainText('View only.');
@@ -60,17 +63,55 @@ test('a second window can only read, until it saves a file of its own', async ({
   await expect(second.locator('#notice')).toContainText('Saved to TMA Cloud as Copy.xlsx');
   expect(saved(cloud).A1, 'what was typed is not in it').toBe('Rent');
   await second.close();
+  await page.waitForTimeout(1000);
   expect(cloud.files.get('budget').lock, 'and leaves the first its lock').not.toBeNull();
 });
 
-test('a workbook that would lose something is view-only and says why', async ({ page, cloud }) => {
-  cloud.add('old', 'Old.xls', xlsx(rows));
-  await page.goto(`${cloud.url}/office/excel/?file=old`);
-  await expect(page.locator('#notice')).toContainText('This kind of file can be read here, but not written.', {
-    timeout: 90_000,
+const OLD = {
+  xls: ['This kind of file can be read here, but not written.', '=B1*2'],
+  ods: ['Only the values of an ods file are shown here, not its formulas or formatting.', '1800'],
+};
+for (const [kind, [why, total]] of Object.entries(OLD)) {
+  test(`an ${kind} file is shown and can be saved as an xlsx`, async ({ page, cloud }) => {
+    cloud.add('old', `Old.${kind}`, readFileSync(`old/old.${kind}`));
+    await page.goto(`${cloud.url}/office/excel/?file=old`);
+    await expect(page.locator('#notice')).toContainText(why, { timeout: 90_000 });
+    await ready(page);
+    expect(cloud.files.get('old').lock).toBeNull();
+    await save(page);
+    const name = page.getByRole('dialog').getByRole('textbox');
+    await name.fill('New');
+    await name.press('Enter');
+    await expect(page.locator('#notice')).toContainText('Saved to TMA Cloud as New.xlsx');
+    expect(saved(cloud)).toEqual({ A1: 'Rent', B1: '900', A2: 'Total', B2: total });
   });
-  expect(cloud.files.get('old').lock).toBeNull();
-});
+}
+
+for (const [what, answer] of [
+  ['after its password', 'demo'],
+  ['when its password is not given', null],
+]) {
+  test(`a workbook with a password stays as it is, ${what}`, async ({ page, cloud }) => {
+    const locked = readFileSync('old/password.xlsx');
+    const file = cloud.add('locked', 'Locked.xlsx', locked);
+    await page.goto(`${cloud.url}/office/excel/?file=locked`);
+    await ready(page);
+    if (answer) {
+      await page.mouse.click(617, 332);
+      await page.keyboard.type(answer);
+      await drawn(page);
+    }
+    await page.keyboard.press(answer ? 'Enter' : 'Escape');
+    await drawn(page);
+    await page.mouse.click(640, 430);
+    await type(page, 'Mine');
+    await save(page);
+    // Long enough for AutoSave.
+    await page.waitForTimeout(5000);
+    expect(cloud.saves).toEqual([]);
+    expect(file.bytes).toBe(locked);
+  });
+}
 
 test('letters that come faster than the page draws are all kept, in order', async ({ page, cloud }) => {
   await open(page, cloud);

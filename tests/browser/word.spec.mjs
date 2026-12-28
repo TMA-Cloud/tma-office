@@ -1,4 +1,5 @@
-import { docx, textOf } from './docx.mjs';
+import { readFileSync } from 'node:fs';
+import { docx, rich, textOf } from './docx.mjs';
 import { expect, MIXED, ready, save, test, typeAtOnce } from './page.mjs';
 
 test.beforeEach(({ cloud }) => {
@@ -16,7 +17,7 @@ async function edit(page, cloud, id = 'letter') {
 
 const lastText = (cloud) => textOf(cloud.saves.at(-1).bytes).join('\n');
 
-test('a document can be read, copied and searched, but not changed @phone', async ({ page, cloud }) => {
+test('a document can be read and searched, but not changed @phone', async ({ page, cloud }) => {
   await page.goto(`${cloud.url}/office/word/view/?file=letter`);
   const line = page.getByText('The first line of the letter');
   await expect(line).toBeAttached({ timeout: 90_000 });
@@ -37,6 +38,67 @@ test('a document can be read, copied and searched, but not changed @phone', asyn
   await expect(page.locator('#count')).toHaveText('1 of 1');
   expect(cloud.saves).toEqual([]);
   expect(cloud.files.get('letter').lock, 'reading locks nothing').toBeNull();
+});
+
+test('a doc file, which nothing here writes, is shown by the viewer', async ({ page, cloud }) => {
+  cloud.add('old', 'Old.doc', readFileSync('old/old.doc'));
+  await page.goto(`${cloud.url}/office/word/edit/?file=old`);
+  await expect(page).toHaveURL(/word\/view/, { timeout: 90_000 });
+  await expect(page.getByText('An old letter')).toBeAttached({ timeout: 90_000 });
+  expect(cloud.files.get('old').lock).toBeNull();
+});
+
+test('a document with a password says so', async ({ page, cloud }) => {
+  cloud.add('locked', 'Locked.docx', readFileSync('old/password.docx'));
+  await page.goto(`${cloud.url}/office/word/edit/?file=locked`);
+  await expect(page.locator('#status')).toHaveText(
+    'This document has a password. Download it to open it on your computer.',
+    { timeout: 90_000 },
+  );
+});
+
+test('pages are as sharp as the screen', async ({ page, cloud, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only its tests can change the screen of an open page');
+  await page.addInitScript(() => {
+    const ask = window.matchMedia;
+    window.matchMedia = (query) => (window.asked = ask.call(window, query));
+  });
+  await page.goto(`${cloud.url}/office/word/view/?file=letter`);
+  const canvas = page.locator('#pages canvas').first();
+  await expect(canvas).toBeAttached({ timeout: 90_000 });
+  const sharpness = () => canvas.evaluate((c) => c.width / c.clientWidth);
+  expect(await sharpness()).toBeCloseTo(1, 1);
+  const { width, height } = page.viewportSize();
+  const session = await page.context().newCDPSession(page);
+  for (const deviceScaleFactor of [2, 3]) {
+    await session.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor, mobile: false });
+    // With a real screen the browser tells of it by itself.
+    await page.evaluate(() => window.asked.dispatchEvent(new Event('change')));
+    await expect.poll(sharpness).toBeCloseTo(deviceScaleFactor, 1);
+  }
+});
+
+test('copied and found text is what the page shows', async ({ page, cloud }) => {
+  cloud.add('rich', 'Rich.docx', rich());
+  await page.addInitScript(() => {
+    document.addEventListener('copy', (event) => {
+      window.copied = event.clipboardData.getData('text/plain');
+    });
+  });
+  await page.goto(`${cloud.url}/office/word/view/?file=rich`);
+  await expect(page.locator('#pages canvas').first()).toBeAttached({ timeout: 90_000 });
+  await page.locator('#find').click();
+  await page.locator('#words').fill('figure 1: it\'s "cooperative"');
+  await expect(page.locator('#count')).toHaveText('1 of 1');
+  await page.keyboard.press('Escape');
+
+  await page.evaluate(() => getSelection().selectAllChildren(document.querySelector('#pages')));
+  await page.keyboard.press('ControlOrMeta+c');
+  const copied = await page.evaluate(() => window.copied);
+  expect(copied).toContain('Figure 1: it’s “cooperative” costs1 rise');
+  // Each cell in one piece, though its lines take turns with the other's on every page.
+  const cells = copied.split(/[\n\t]/).filter((line) => /^(left|right)0 /.test(line));
+  expect(cells.map((line) => line.trim().split(' ').length)).toEqual([900, 900]);
 });
 
 test('typed words are saved over the version that was opened', async ({ page, cloud }) => {
@@ -77,13 +139,14 @@ test('a second window of the same person can only read', async ({ page, context,
   await expect(second).toHaveURL(/word\/view/, { timeout: 90_000 });
   await expect(second.locator('#reason')).toContainText('You are editing this document in another window');
   await second.close();
+  await page.waitForTimeout(1000);
   expect(cloud.files.get('letter').lock, 'and leaves the first its lock').not.toBeNull();
 });
 
 test('someone who lost the lock keeps the changes in a new file', async ({ page, cloud }) => {
   await edit(page, cloud);
   const letter = cloud.files.get('letter');
-  letter.lock = { userId: 'sam', device: 'laptop', name: 'Sam' };
+  cloud.takeOver('letter');
   await page.keyboard.type('Mine. ');
   await save(page);
   await expect(page.locator('#notice')).toContainText('Not saved. Sam is editing this file.');
