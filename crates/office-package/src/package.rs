@@ -24,9 +24,13 @@ const NAMED_BY_ID: [&str; 10] = [
     "/media",
 ];
 
+/// Every used part by its path, without a leading slash, and what the parts that use it call it: the last
+/// step of the relationship's type, such as "chart".
+type Used = BTreeMap<String, String>;
+
 pub struct Package {
-    /// Every used part by its path, without a leading slash.
     parts: BTreeMap<String, Vec<u8>>,
+    used: Used,
     pub has_macros: bool,
 }
 
@@ -46,12 +50,17 @@ impl Package {
         }
         let has_macros = parts.keys().any(|name| name.ends_with("vbaProject.bin"));
         let used = referenced(&parts)?;
-        parts.retain(|name, _| used.contains(name));
-        Ok(Self { parts, has_macros })
+        parts.retain(|name, _| used.contains_key(name));
+        Ok(Self { parts, used, has_macros })
     }
 
     pub fn parts(&self) -> impl Iterator<Item = (&str, &[u8])> {
         self.parts.iter().map(|(name, data)| (name.as_str(), data.as_slice()))
+    }
+
+    /// What a part is, whatever its file is called: "chart", "table" and so on.
+    pub fn kind(&self, name: &str) -> &str {
+        self.used.get(name).map(String::as_str).unwrap_or_default()
     }
 
     /// The parts `name` refers to, by the ids it uses for them.
@@ -71,6 +80,42 @@ impl Package {
     pub fn part(&self, name: &str) -> Option<&[u8]> {
         self.parts.get(name).map(Vec::as_slice)
     }
+}
+
+/// Every letter anywhere in the package's XML, for choosing fonts. More than a person sees, never less.
+pub fn letters(package: &Package) -> BTreeSet<char> {
+    let xml = package.parts().filter(|(name, _)| name.ends_with(".xml"));
+    let mut letters = BTreeSet::new();
+    for (_, data) in xml {
+        let text = String::from_utf8_lossy(data);
+        letters.extend(text.chars().filter(|c| !c.is_ascii()));
+        // Some programs write letters as codes, such as `&#x645;`.
+        for code in text.split("&#").skip(1).filter_map(|rest| rest.split(';').next()) {
+            let number = match code.strip_prefix('x') {
+                Some(hex) => u32::from_str_radix(hex, 16),
+                None => code.parse(),
+            };
+            letters.extend(number.ok().and_then(char::from_u32));
+        }
+    }
+    letters
+}
+
+/// The fonts a Word document or a presentation names for its Latin text.
+pub fn font_names(package: &Package) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    for (_, data) in package.parts().filter(|(name, _)| name.ends_with(".xml")) {
+        // A damaged part still names the fonts before the damage.
+        let _ = elements(data, |element| {
+            let attributes: &[&str] = match element.local_name().as_ref() {
+                b"latin" => &["typeface"],
+                b"rFonts" => &["w:ascii", "w:hAnsi"],
+                _ => &[],
+            };
+            names.extend(attributes.iter().filter_map(|name| attribute(element, name)));
+        });
+    }
+    names
 }
 
 /// Calls `see` with every opening tag of `xml`, also of empty elements.
@@ -144,8 +189,8 @@ pub fn attribute(element: &BytesStart<'_>, key: &str) -> Option<String> {
 }
 
 /// Every part another part really uses. Office leaves unused ones behind, and dropping those loses nothing.
-fn referenced(parts: &BTreeMap<String, Vec<u8>>) -> Result<BTreeSet<String>, String> {
-    let mut used = BTreeSet::new();
+fn referenced(parts: &BTreeMap<String, Vec<u8>>) -> Result<Used, String> {
+    let mut used = Used::new();
     for (name, data) in parts.iter().filter(|(n, _)| n.ends_with(".rels")) {
         // `word/_rels/document.xml.rels` holds paths relative to `word/`.
         let (base, owner) = name.split_once("_rels/").unwrap_or(("", name));
@@ -158,10 +203,11 @@ fn referenced(parts: &BTreeMap<String, Vec<u8>>) -> Result<BTreeSet<String>, Str
                 || owner.contains(&format!("\"{id}\""))
                 || owner.contains(&format!("'{id}'"))
             {
-                used.insert(resolve(base, &target));
+                let kind = kind.rsplit('/').next().unwrap_or_default().to_owned();
+                used.insert(resolve(base, &target), kind);
             }
         })?;
-        used.insert(name.clone());
+        used.insert(name.clone(), "relationships".into());
     }
     Ok(used)
 }
@@ -193,12 +239,29 @@ mod tests {
     }
 
     #[test]
+    fn letters_are_found_in_attributes_and_codes() {
+        let sheet = r#"<sheet name="Лист"/><t>&#x645;&#26085;&amp;</t>"#;
+        let parts = BTreeMap::from([("a.xml".to_owned(), sheet.as_bytes().to_vec())]);
+        let package = Package { parts, used: Used::new(), has_macros: false };
+        assert_eq!(String::from_iter(letters(&package)), "Листم日");
+    }
+
+    #[test]
+    fn fonts_are_found_in_runs_and_themes() {
+        let run =
+            r#"<w:rFonts w:ascii="Arial" w:hAnsi="Times New Roman" w:eastAsia="SimSun"/><a:latin typeface="Calibri"/>"#;
+        let parts = BTreeMap::from([("word/document.xml".to_owned(), run.as_bytes().to_vec())]);
+        let package = Package { parts, used: Used::new(), has_macros: false };
+        assert_eq!(Vec::from_iter(font_names(&package)), ["Arial", "Calibri", "Times New Roman"]);
+    }
+
+    #[test]
     fn a_part_nothing_names_does_not_count_as_used() {
         let rels = r#"<Relationships><Relationship Id="r1" Type="x/image" Target="media/a.png"/>
             <Relationship Id="r2" Type="x/image" Target="media/b.png"/><Relationship Id="r3" Type="x/settings" Target="settings.xml"/></Relationships>"#;
         let parts = [("word/document.xml", r#"<a:blip r:embed="r1"/>"#), ("word/_rels/document.xml.rels", rels)];
         let used = referenced(&parts.map(|(n, x)| (n.to_owned(), x.as_bytes().to_vec())).into()).unwrap();
-        let used: Vec<_> = used.iter().filter(|n| !n.ends_with(".rels")).collect();
-        assert_eq!(used, ["word/media/a.png", "word/settings.xml"]);
+        let used: Vec<_> = used.iter().filter(|(n, _)| !n.ends_with(".rels")).map(|(n, k)| (&**n, &**k)).collect();
+        assert_eq!(used, [("word/media/a.png", "image"), ("word/settings.xml", "settings")]);
     }
 }

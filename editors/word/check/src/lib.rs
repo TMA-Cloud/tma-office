@@ -5,6 +5,9 @@
 
 mod parts;
 
+use std::collections::BTreeSet;
+
+use office_package::Package;
 pub use office_package::Unsafe;
 
 /// The package flavor a name asks for, so a trial save writes what a real one would.
@@ -37,6 +40,11 @@ pub fn safe_to_edit(name: &str, bytes: &[u8]) -> Result<(), Unsafe> {
 /// Every character the document's text uses; empty when it can't be read.
 pub fn letters(bytes: &[u8]) -> Vec<char> {
     parts::read(bytes).map(|contents| contents.into_letters()).unwrap_or_default()
+}
+
+/// The fonts the document names; none for the old .doc.
+pub fn fonts(bytes: &[u8]) -> BTreeSet<String> {
+    Package::read(bytes).map(|package| office_package::font_names(&package)).unwrap_or_default()
 }
 
 /// Whether freshly saved bytes open again, asked before they replace the stored file.

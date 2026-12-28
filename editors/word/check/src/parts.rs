@@ -23,11 +23,12 @@ const WORD: Look = Look {
     is_story,
     text: &["t", "delText"],
     named,
-    folders: &[
-        ("word/charts/chart", "a chart"),
-        ("word/embeddings/", "an embedded file"),
-        ("word/diagrams/data", "a SmartArt graphic"),
-        ("word/ink/", "ink"),
+    parts: &[
+        ("chart", "a chart"),
+        ("chartEx", "a chart"),
+        ("package", "an embedded file"),
+        ("oleObject", "an embedded file"),
+        ("diagramData", "a SmartArt graphic"),
     ],
     media: "word/media/",
 };

@@ -10,7 +10,7 @@ mod sweep;
 mod verdict;
 
 pub use contents::{Contents, Look};
-pub use package::{Package, attribute, elements, text_of};
+pub use package::{Package, attribute, elements, font_names, letters, text_of};
 pub use quick_xml::events::BytesStart;
 #[cfg(not(target_arch = "wasm32"))]
 pub use sweep::sweep;

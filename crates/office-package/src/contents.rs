@@ -16,8 +16,9 @@ pub struct Look {
     pub text: &'static [&'static str],
     /// The words for an element whose disappearance means content was lost.
     pub named: fn(&BytesStart<'_>) -> Option<&'static str>,
-    /// Folders whose files carry content of their own, compared by how many the file uses.
-    pub folders: &'static [(&'static str, &'static str)],
+    /// Parts that carry content of their own, compared by how many the file uses: what they are, as
+    /// [`Package::kind`] says, with the words for one.
+    pub parts: &'static [(&'static str, &'static str)],
     /// Where its pictures, sounds and films are.
     pub media: &'static str,
 }
@@ -40,10 +41,8 @@ impl Contents {
             if name.starts_with(look.media) {
                 out.media.insert(data.to_vec());
             }
-            for (folder, what) in look.folders {
-                if name.starts_with(folder) {
-                    out.add(what, 1);
-                }
+            if let Some((_, what)) = look.parts.iter().find(|(kind, _)| *kind == package.kind(name)) {
+                out.add(what, 1);
             }
             if (look.is_story)(name) {
                 out.read_story(data, look)?;
@@ -129,7 +128,7 @@ mod tests {
         is_story: |_| true,
         text: &["t"],
         named: |e| (e.local_name().as_ref() == b"tbl").then_some("a table"),
-        folders: &[],
+        parts: &[],
         media: "media/",
     };
 
