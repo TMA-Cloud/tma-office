@@ -8,6 +8,7 @@ mod letters;
 #[cfg(target_arch = "wasm32")]
 mod shell;
 pub mod theme;
+pub mod turns;
 
 #[cfg(target_arch = "wasm32")]
 pub use interface_fonts::InterfaceFonts;

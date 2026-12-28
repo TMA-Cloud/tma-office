@@ -1,4 +1,4 @@
-import { expect, ready, save, test } from './page.mjs';
+import { expect, MIXED, ready, save, test, typeAtOnce } from './page.mjs';
 import { cellsOf, xlsx } from './xlsx.mjs';
 
 const rows = [
@@ -72,20 +72,12 @@ test('a workbook that would lose something is view-only and says why', async ({ 
   expect(cloud.files.get('old').lock).toBeNull();
 });
 
-test('letters that come faster than the page draws are all kept', async ({ page, cloud }) => {
+test('letters that come faster than the page draws are all kept, in order', async ({ page, cloud }) => {
   await open(page, cloud);
-  // All in one frame, as on a page too slow to draw between two keys.
-  await page.evaluate(() => {
-    const field = document.querySelector('canvas + input');
-    for (const letter of 'Rent and power') {
-      field.value += letter;
-      field.dispatchEvent(new InputEvent('input', { data: letter, inputType: 'insertText', bubbles: true }));
-    }
-  });
-  await page.waitForTimeout(500);
+  await typeAtOnce(page, `Rent and power ${MIXED}`);
   await page.keyboard.press('Enter');
   await expect.poll(() => cloud.saves.length, { timeout: 20_000 }).toBe(1);
-  expect(saved(cloud).A1).toBe('Rent and power');
+  expect(saved(cloud).A1).toBe(`Rent and power ${MIXED}`);
 });
 
 test('a phone changes a cell @phone', async ({ page, cloud, isMobile }) => {

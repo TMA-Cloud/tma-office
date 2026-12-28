@@ -1,4 +1,4 @@
-import { expect, ready, save, test } from './page.mjs';
+import { expect, MIXED, ready, save, test, typeAtOnce } from './page.mjs';
 import { pptx, slideText } from './pptx.mjs';
 
 test.beforeEach(({ cloud }) => {
@@ -30,6 +30,14 @@ test('changed text is saved, by hand and by itself', async ({ page, cloud }) => 
   await expect.poll(() => cloud.saves.length, { timeout: 20_000 }).toBe(2);
   expect(cloud.saves[1].baseVersion).toBe(2);
   expect(saved(cloud)).toBe('Hello world!');
+});
+
+test('letters that come faster than the page draws keep their order', async ({ page, cloud }) => {
+  await open(page, cloud);
+  await page.keyboard.press('End');
+  await typeAtOnce(page, MIXED);
+  await expect.poll(() => cloud.saves.length, { timeout: 20_000 }).toBe(1);
+  expect(saved(cloud)).toBe(`Hello${MIXED}`);
 });
 
 test('a presentation with macros is view-only and nothing typed stays in it', async ({ page, cloud }) => {

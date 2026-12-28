@@ -19,3 +19,26 @@ export async function ready(page) {
 }
 
 export const save = (page) => page.keyboard.press('ControlOrMeta+s');
+
+/** Types all of `text` between two frames, as on a page too slow to draw in between. What is not on an English
+ * keyboard comes from an input method, like that of Japanese, an accent key or an emoji panel. */
+export async function typeAtOnce(page, text) {
+  await page.evaluate(
+    (letters) => {
+      const field = document.querySelector('canvas + input');
+      const tell = (Kind, name, more) => field.dispatchEvent(new Kind(name, { bubbles: true, ...more }));
+      for (const data of letters) {
+        const composed = data > '~';
+        if (composed) tell(CompositionEvent, 'compositionstart');
+        field.value += data;
+        if (composed) tell(CompositionEvent, 'compositionend', { data });
+        tell(InputEvent, 'input', { data, inputType: composed ? 'insertCompositionText' : 'insertText' });
+      }
+    },
+    [...text],
+  );
+  await page.waitForTimeout(1000);
+}
+
+/** Letters of both kinds, in turns. */
+export const MIXED = 'Zoë 😀 was 日本 here';

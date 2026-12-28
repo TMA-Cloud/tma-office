@@ -9,6 +9,7 @@ use tma_host::store::{self, Format};
 use wasm_bindgen::JsCast as _;
 
 use crate::theme::CloudTheme;
+use crate::turns::Turns;
 
 /// Where this browser keeps whether AutoSave is off.
 const AUTOSAVE: &str = "autosave";
@@ -103,6 +104,7 @@ async fn start<E: Editor>(
             ctx: cc.egui_ctx.clone(),
             started: web_time::Instant::now(),
             theme: CloudTheme::default(),
+            turns: Turns::default(),
         }) as Box<dyn eframe::App>)
     };
     runner.start(canvas, options, Box::new(shell)).await.map_err(|e| format!("{e:?}"))?;
@@ -146,6 +148,7 @@ struct Shell<E> {
     ctx: egui::Context,
     started: web_time::Instant,
     theme: CloudTheme,
+    turns: Turns,
 }
 
 impl<E: Editor> Shell<E> {
@@ -248,6 +251,9 @@ impl<E: Editor> eframe::App for Shell<E> {
             log::warn!("Save As didn't start: {e}");
         }
         self.dirty.set(self.editor.dirty());
+        if self.turns.waiting() {
+            ctx.request_repaint();
+        }
     }
 
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
@@ -255,6 +261,7 @@ impl<E: Editor> eframe::App for Shell<E> {
         raw.dropped_files.clear();
         let chosen = page::chosen_dark().map(|dark| if dark { egui::Theme::Dark } else { egui::Theme::Light });
         self.theme.follow(chosen, raw);
+        self.turns.take_one(&mut raw.events);
         if raw.events.iter().any(edits) {
             self.autosave.input(self.now());
         }

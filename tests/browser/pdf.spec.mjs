@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
 import { pdf } from './pdf.mjs';
-import { expect, ready, save, test } from './page.mjs';
+import { expect, MIXED, ready, save, test, typeAtOnce } from './page.mjs';
 
 test.beforeEach(({ cloud }) => {
   cloud.add('paper', 'Paper.pdf', pdf('Hello', 'Second'));
@@ -24,7 +24,7 @@ async function addNote(page, text) {
   const [x, y] = [width * 0.5, height * 0.5];
   await page.mouse.click(x, y);
   await page.waitForTimeout(500);
-  await page.keyboard.type(text);
+  await typeAtOnce(page, text);
   await page.waitForTimeout(500);
   // "Post", below the text.
   await page.mouse.click(x + 37, y + 137);
@@ -44,7 +44,7 @@ function holds(bytes, text) {
 test('a note is saved when asked, never by itself, and the original stays inside', async ({ page, cloud }) => {
   const original = cloud.files.get('paper').bytes;
   await open(page, cloud);
-  await addNote(page, 'Zoë 😀 was here');
+  await addNote(page, MIXED);
   await page.waitForTimeout(5000);
   expect(cloud.saves).toHaveLength(0);
 
@@ -52,7 +52,7 @@ test('a note is saved when asked, never by itself, and the original stays inside
   await expect(page.locator('#notice')).toContainText('Saved to TMA Cloud');
   const { bytes, baseVersion } = cloud.saves[0];
   expect(baseVersion).toBe(1);
-  expect(holds(bytes, 'Zoë 😀 was here')).toBe(true);
+  expect(holds(bytes, MIXED)).toBe(true);
   expect(bytes.subarray(0, original.length).equals(original)).toBe(true);
 });
 

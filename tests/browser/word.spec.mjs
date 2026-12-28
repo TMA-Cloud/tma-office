@@ -1,5 +1,5 @@
 import { docx, textOf } from './docx.mjs';
-import { expect, ready, save, test } from './page.mjs';
+import { expect, MIXED, ready, save, test, typeAtOnce } from './page.mjs';
 
 test.beforeEach(({ cloud }) => {
   cloud.add('letter', 'Letter.docx', docx('The first line of the letter', 'and the second one'));
@@ -54,6 +54,13 @@ test('typed words are saved over the version that was opened', async ({ page, cl
   await save(page);
   await expect.poll(() => cloud.saves.length).toBe(2);
   expect(cloud.saves[1].baseVersion).toBe(2);
+});
+
+test('letters that come faster than the page draws keep their order', async ({ page, cloud }) => {
+  await edit(page, cloud);
+  await typeAtOnce(page, MIXED);
+  await expect.poll(() => cloud.saves.length, { timeout: 20_000 }).toBe(1);
+  expect(lastText(cloud)).toContain(MIXED);
 });
 
 test('a pause in typing saves by itself', async ({ page, cloud }) => {
