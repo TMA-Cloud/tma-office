@@ -3,10 +3,12 @@
 //! Before a presentation may be edited it is saved once in memory and compared with the original. Text,
 //! pictures, tables or parts that would vanish make it view-only, so an editor gap never costs anyone work.
 
+mod boxes;
 mod parts;
 
 use std::collections::BTreeSet;
 
+pub use boxes::keep_box_sizes;
 use deckcraft_engine::cmd::file;
 pub use office_package::Unsafe;
 use office_package::{Contents, Package};

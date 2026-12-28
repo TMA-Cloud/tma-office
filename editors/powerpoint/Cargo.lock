@@ -5594,6 +5594,7 @@ version = "0.1.0"
 dependencies = [
  "deckcraft-engine",
  "office-package",
+ "serde_json",
 ]
 
 [[package]]
