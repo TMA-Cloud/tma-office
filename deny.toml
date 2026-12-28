@@ -1,6 +1,7 @@
 # cargo deny check: known vulnerabilities, licenses and where crates come from.
 # CI checks the licenses and sources on every push, advisories.yml the vulnerabilities daily and
-# when a dependency changes. Run it locally with `cargo deny check`.
+# when a dependency changes. Run it locally with `cargo deny check`; an editor's workspace takes
+# `--manifest-path editors/<name>/Cargo.toml` and finds this file by itself.
 
 [graph]
 # The pages, which is what this file checks by itself. The server is checked apart, for Linux:
@@ -9,9 +10,14 @@ targets = ["wasm32-unknown-unknown"]
 
 [advisories]
 # Every vulnerability and yanked release fails. Unmaintained crates fail only when we
-# depend on them directly: ones deep in WordCraft's tree are for it to replace.
+# depend on them directly: ones deep in an editor's tree are for it to replace.
 unmaintained = "workspace"
 yanked = "deny"
+ignore = [
+    # Timing can give away a private key. PdfCraft checks signatures with it, which takes only public keys,
+    # and refuses to sign with an RSA key in the browser. It names this exact version, so we can't raise it.
+    { id = "RUSTSEC-2023-0071", reason = "only public RSA keys are used in the browser" },
+]
 
 [licenses]
 # Permissive licenses, plus MPL-2.0, whose copyleft covers only the files of that crate.
@@ -49,8 +55,8 @@ wildcards = "deny"
 allow-wildcard-paths = true
 
 [sources]
-# Only crates.io and WordCraft's own repositories, so nothing else slips in unnoticed.
+# Only crates.io and the ArtCraft editors' own repositories, so nothing else slips in unnoticed.
 unknown-registry = "deny"
 unknown-git = "deny"
-# WordCraft and what it is built from, each at the commit Cargo.toml names.
+# The editors and what they are built from, each at the commit its Cargo.toml names.
 allow-org = { github = ["storytold"] }

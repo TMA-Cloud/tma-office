@@ -1,10 +1,15 @@
 # Dependency updates, as in TMA Cloud's repository. Security updates come on their own, whatever the
-# schedule. WordCraft and craft-libs are Git dependencies at one commit that have to move together
-# with their [patch] table, so they are updated by hand; AGENTS.md says how.
+# schedule. The ArtCraft editors and craft-libs are Git dependencies at one commit that have to move
+# together with their [patch] table, so they are updated by hand; AGENTS.md says how.
 version: 2
 updates:
   - package-ecosystem: cargo
-    directory: /
+    directories:
+      - /
+      - /editors/word
+      - /editors/excel
+      - /editors/powerpoint
+      - /editors/pdf
     schedule:
       interval: weekly
       day: monday
@@ -15,9 +20,14 @@ updates:
       default-days: 3
     ignore:
       - dependency-name: 'wordcraft-*'
+      - dependency-name: 'gridcraft-*'
+      - dependency-name: 'deckcraft-*'
+      - dependency-name: 'pdfcraft-*'
       - dependency-name: craft
-      # WordCraft's own copies stand in for these, so a newer release would change nothing.
+      - dependency-name: craft-ui
+      # The editors' own copies stand in for these, so a newer release would change nothing.
       - dependency-name: egui
+      - dependency-name: epaint
       - dependency-name: eframe
     groups:
       cargo-dependencies:
