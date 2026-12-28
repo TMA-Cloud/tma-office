@@ -33,6 +33,20 @@ impl fmt::Display for Unsafe {
     }
 }
 
+/// Ok when what `save` makes of a file has all that `before`, the file, has: `read` takes one apart, and
+/// `missing` says what the first has and the second doesn't.
+pub fn compare<T>(
+    before: &[u8],
+    save: impl FnOnce() -> Result<Vec<u8>, Unsafe>,
+    read: fn(&[u8]) -> Result<T, String>,
+    missing: fn(&T, &T) -> Vec<String>,
+) -> Result<(), Unsafe> {
+    // First, as it stops at files too large for an editor.
+    let before = read(before).map_err(Unsafe::Unreadable)?;
+    let lost = missing(&before, &read(&save()?).map_err(Unsafe::CannotSave)?);
+    if lost.is_empty() { Ok(()) } else { Err(Unsafe::Loses(lost)) }
+}
+
 /// "a table", "a table and a field", "a table, a field and a picture".
 fn listed(what: &[String]) -> String {
     match what {

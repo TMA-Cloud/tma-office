@@ -8,8 +8,15 @@ use quick_xml::Reader;
 use quick_xml::escape::resolve_predefined_entity;
 use quick_xml::events::{BytesRef, BytesStart, Event};
 
-/// The largest unpacked part read, so a crafted package can't exhaust memory.
-const MAX_PART: u64 = 256 << 20;
+/// How much is unpacked, so a crafted package can't exhaust memory.
+struct Limits {
+    part: u64,
+    whole: u64,
+    parts: usize,
+}
+
+/// About what the editors themselves take; no real file comes near.
+const LIMITS: Limits = Limits { part: 256 << 20, whole: 512 << 20, parts: 20_000 };
 
 /// Relationships a part names by id where it uses them; one never named shows nowhere.
 const NAMED_BY_ID: [&str; 10] = [
@@ -37,15 +44,30 @@ pub struct Package {
 
 impl Package {
     pub fn read(bytes: &[u8]) -> Result<Self, String> {
+        Self::read_within(bytes, &LIMITS)
+    }
+
+    fn read_within(bytes: &[u8], limits: &Limits) -> Result<Self, String> {
         let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| e.to_string())?;
         let names: Result<Vec<String>, _> = zip.file_names().map(|name| name.map(|n| n.into_owned())).collect();
+        let names = names.map_err(|e| e.to_string())?;
+        if names.len() > limits.parts {
+            return Err("the file has too many parts".into());
+        }
         let mut parts = BTreeMap::new();
-        for name in names.map_err(|e| e.to_string())? {
+        let mut room = limits.whole;
+        for name in names {
             let file = zip.by_name(&name).map_err(|e| e.to_string())?;
+            let most = room.min(limits.part);
             let mut data = Vec::new();
-            file.take(MAX_PART + 1).read_to_end(&mut data).map_err(|e| e.to_string())?;
-            if data.len() as u64 > MAX_PART {
-                return Err("a part of the file is too large".into());
+            file.take(most + 1).read_to_end(&mut data).map_err(|e| e.to_string())?;
+            let size = data.len() as u64;
+            if size > most {
+                return Err("the file is too large unpacked".into());
+            }
+            room -= size;
+            if name.ends_with(".xml") || name.ends_with(".rels") {
+                data = in_utf8(data);
             }
             parts.insert(name, data);
         }
@@ -83,9 +105,23 @@ impl Package {
     }
 }
 
+/// The part in UTF-8, if it was in UTF-16, the other encoding every XML reader takes.
+fn in_utf8(xml: Vec<u8>) -> Vec<u8> {
+    let read: fn([u8; 2]) -> u16 = match xml.as_slice() {
+        [0xff, 0xfe, ..] | [b'<', 0, ..] => u16::from_le_bytes,
+        [0xfe, 0xff, ..] | [0, b'<', ..] => u16::from_be_bytes,
+        _ => return xml,
+    };
+    let units = xml.as_chunks().0.iter().map(|pair| read(*pair));
+    let text: String = char::decode_utf16(units).map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER)).collect();
+    text.trim_start_matches('\u{feff}').as_bytes().to_vec()
+}
+
 /// Every letter anywhere in the package's XML, for choosing fonts. More than a person sees, never less.
 pub fn letters(package: &Package) -> BTreeSet<char> {
-    let xml = package.parts().filter(|(name, _)| name.ends_with(".xml"));
+    // Every theme lists fonts for Japanese, Korean and Chinese by their own names, in any language's file.
+    let only_fonts = |name| matches!(package.kind(name), "theme" | "fontTable");
+    let xml = package.parts().filter(|(name, _)| name.ends_with(".xml") && !only_fonts(name));
     let mut letters = BTreeSet::new();
     for (_, data) in xml {
         let text = String::from_utf8_lossy(data);
@@ -182,7 +218,16 @@ pub(crate) fn meant_by(code: &BytesRef<'_>) -> Result<String, String> {
 
 /// An attribute by its full name.
 pub fn attribute(element: &BytesStart<'_>, key: &str) -> Option<String> {
-    let found = element.attributes().flatten().find(|a| a.key.as_ref() == key)?;
+    attribute_where(element, |name| name == key)
+}
+
+/// An attribute of a namespace, such as `r:id`, whatever prefix the file gives that.
+pub fn prefixed(element: &BytesStart<'_>, key: &str) -> Option<String> {
+    attribute_where(element, |name| name.split_once(':').is_some_and(|(_, local)| local == key))
+}
+
+fn attribute_where(element: &BytesStart<'_>, is_it: impl Fn(&str) -> bool) -> Option<String> {
+    let found = element.attributes().flatten().find(|a| is_it(a.key.as_ref()))?;
     Some(quick_xml::escape::unescape(&found.value).unwrap_or(Cow::Borrowed(&*found.value)).into_owned())
 }
 
@@ -194,17 +239,22 @@ fn referenced(parts: &BTreeMap<String, Vec<u8>>) -> Result<Used, String> {
         let (base, owner) = name.split_once("_rels/").unwrap_or(("", name));
         let owner = parts.get(&format!("{base}{}", owner.trim_end_matches(".rels")));
         let owner = owner.map(|xml| String::from_utf8_lossy(xml)).unwrap_or_default();
+        let mut relationships = Vec::new();
         elements(data, |element| {
             let value = |key| attribute(element, key);
-            let (Some(target), Some(kind), Some(id)) = (value("Target"), value("Type"), value("Id")) else { return };
-            if !NAMED_BY_ID.iter().any(|k| kind.ends_with(k))
-                || owner.contains(&format!("\"{id}\""))
-                || owner.contains(&format!("'{id}'"))
-            {
-                let kind = kind.rsplit('/').next().unwrap_or_default().to_owned();
-                used.insert(resolve(base, &target), kind);
+            if let (Some(target), Some(kind), Some(id)) = (value("Target"), value("Type"), value("Id")) {
+                relationships.push((resolve(base, &target), kind, id));
             }
         })?;
+        let ids: BTreeSet<&str> = relationships.iter().map(|(_, _, id)| id.as_str()).collect();
+        // Looked for once for all ids: a crafted file has thousands of them.
+        let named: BTreeSet<&str> =
+            owner.split('"').chain(owner.split('\'')).filter_map(|value| ids.get(value).copied()).collect();
+        for (path, kind, id) in &relationships {
+            if named.contains(id.as_str()) || !NAMED_BY_ID.iter().any(|k| kind.ends_with(k)) {
+                used.insert(path.clone(), kind.rsplit('/').next().unwrap_or_default().to_owned());
+            }
+        }
         used.insert(name.clone(), "relationships".into());
     }
     Ok(used)
@@ -228,12 +278,55 @@ fn resolve(base: &str, target: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::zipped;
 
     #[test]
     fn relationship_paths_resolve() {
         assert_eq!(resolve("word/", "media/a.png"), "word/media/a.png");
         assert_eq!(resolve("word/charts/", "../embeddings/b.xlsx"), "word/embeddings/b.xlsx");
         assert_eq!(resolve("word/", "/word/media/c.png"), "word/media/c.png");
+    }
+
+    const ROOT: &str =
+        r#"<Relationships><Relationship Id="r1" Type="x/officeDocument" Target="a.xml"/></Relationships>"#;
+
+    #[test]
+    fn a_package_stops_at_each_limit() {
+        let bytes = zipped(&[("_rels/.rels", ROOT), ("a.xml", "<a>0123456789</a>")]).unwrap();
+        let (part, whole) = (ROOT.len() as u64, ROOT.len() as u64 + 17);
+        let read = |limits: Limits| Package::read_within(&bytes, &limits).map(|_| ());
+        assert_eq!(read(Limits { part, whole, parts: 2 }), Ok(()));
+        assert_eq!(read(Limits { part: part - 1, whole, parts: 2 }), Err("the file is too large unpacked".into()));
+        assert_eq!(read(Limits { part, whole: whole - 1, parts: 2 }), Err("the file is too large unpacked".into()));
+        assert_eq!(read(Limits { part, whole, parts: 1 }), Err("the file has too many parts".into()));
+    }
+
+    #[test]
+    fn a_part_in_utf_16_reads_like_any_other() {
+        let xml = "<?xml version=\"1.0\" encoding=\"UTF-16\"?><a>日𝄞</a>";
+        let little: Vec<u8> = xml.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let big: Vec<u8> = "\u{feff}".encode_utf16().chain(xml.encode_utf16()).flat_map(u16::to_be_bytes).collect();
+        for part in [little, big] {
+            let package = Package::read(&zipped(&[("_rels/.rels", ROOT.as_bytes()), ("a.xml", &part)]).unwrap());
+            let mut found = Vec::new();
+            text_of(package.unwrap().part("a.xml").unwrap(), "a", &["a"], &[], |_, text| found.push(text)).unwrap();
+            assert_eq!(found, ["日𝄞"]);
+        }
+    }
+
+    #[test]
+    fn a_themes_font_names_ask_for_no_font() {
+        let parts = [("t.xml", "<a:font typeface=\"맑은 고딕\"/>"), ("a.xml", "<t>é</t>")];
+        let parts = parts.map(|(name, xml)| (name.to_owned(), xml.as_bytes().to_vec())).into();
+        let used = Used::from([("t.xml".to_owned(), "theme".to_owned())]);
+        assert_eq!(String::from_iter(letters(&Package { parts, used, has_macros: false })), "é");
+    }
+
+    #[test]
+    fn a_prefix_may_be_any() {
+        let mut found = Vec::new();
+        elements(br#"<sheet id="1" rel:id="r7"/><sheet id="2"/>"#, |e| found.push(prefixed(e, "id"))).unwrap();
+        assert_eq!(found, [Some("r7".to_owned()), None]);
     }
 
     #[test]

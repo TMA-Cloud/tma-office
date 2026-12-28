@@ -7,11 +7,13 @@ mod contents;
 mod package;
 #[cfg(not(target_arch = "wasm32"))]
 mod sweep;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 mod verdict;
 
 pub use contents::{Contents, Look};
-pub use package::{Package, attribute, elements, font_names, letters, text_of};
+pub use package::{Package, attribute, elements, font_names, letters, prefixed, text_of};
 pub use quick_xml::events::BytesStart;
 #[cfg(not(target_arch = "wasm32"))]
 pub use sweep::sweep;
-pub use verdict::Unsafe;
+pub use verdict::{Unsafe, compare};

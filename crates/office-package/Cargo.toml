@@ -9,6 +9,10 @@ description = "What a Word, Excel or PowerPoint file holds, compared before and 
 [lints]
 workspace = true
 
+[features]
+# Builds small packages for the check crates' tests.
+testing = []
+
 [dependencies]
 quick-xml = "0.43"
 zip = { version = "9", default-features = false, features = ["deflate"] }

@@ -10,8 +10,8 @@ use crate::package::meant_by;
 
 /// Where one format keeps what a person would miss.
 pub struct Look {
-    /// Whether a part holds what a person reads.
-    pub is_story: fn(&str) -> bool,
+    /// Whether a part holds what a person reads, by its path and its [`Package::kind`].
+    pub is_story: fn(&str, &str) -> bool,
     /// Elements whose text is read, by local name.
     pub text: &'static [&'static str],
     /// The words for an element whose disappearance means content was lost.
@@ -44,7 +44,7 @@ impl Contents {
             if let Some((_, what)) = look.parts.iter().find(|(kind, _)| *kind == package.kind(name)) {
                 out.add(what, 1);
             }
-            if (look.is_story)(name) {
+            if (look.is_story)(name, package.kind(name)) {
                 out.read_story(data, look)?;
             }
         }
@@ -71,6 +71,7 @@ impl Contents {
                     _ => {}
                 },
                 Event::Text(t) if in_text && fallback == 0 => self.add_text(t.chars()),
+                Event::CData(t) if in_text && fallback == 0 => self.add_text(t.chars()),
                 // Some programs write letters as codes, such as `&#x645;`.
                 Event::GeneralRef(code) if in_text && fallback == 0 => self.add_text(meant_by(&code)?.chars()),
                 Event::Eof => return Ok(()),
@@ -93,10 +94,6 @@ impl Contents {
 
     pub fn add(&mut self, what: &'static str, n: usize) {
         *self.counts.entry(what).or_default() += n;
-    }
-
-    pub fn into_letters(self) -> Vec<char> {
-        self.letters.into_keys().collect()
     }
 
     /// What this package has and `after` doesn't, in words, each once.
@@ -122,7 +119,7 @@ mod tests {
     use super::*;
 
     const LOOK: Look = Look {
-        is_story: |_| true,
+        is_story: |_, _| true,
         text: &["t"],
         named: |e| (e.local_name().as_ref() == "tbl").then_some("a table"),
         parts: &[],
@@ -145,7 +142,7 @@ mod tests {
 
     #[test]
     fn letters_written_as_codes_count() {
-        let c = read("<d><w:t>a&#x645;&#26085;&amp;</w:t></d>");
-        assert_eq!(c.into_letters(), ['&', 'a', '\u{645}', '\u{65e5}']);
+        let c = read("<d><w:t>a&#x645;&#26085;&amp;<![CDATA[b]]></w:t></d>");
+        assert_eq!(String::from_iter(c.letters.keys()), "&ab\u{645}\u{65e5}");
     }
 }
