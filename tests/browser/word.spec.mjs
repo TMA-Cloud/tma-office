@@ -1,27 +1,19 @@
-import { expect, test as base } from '@playwright/test';
-import { Cloud } from './cloud.mjs';
 import { docx, textOf } from './docx.mjs';
+import { expect, ready, save, test } from './page.mjs';
 
-const test = base.extend({
-  cloud: async ({}, use) => {
-    const cloud = await new Cloud().start();
-    cloud.add('letter', 'Letter.docx', docx('The first line of the letter', 'and the second one'));
-    await use(cloud);
-    cloud.stop();
-  },
+test.beforeEach(({ cloud }) => {
+  cloud.add('letter', 'Letter.docx', docx('The first line of the letter', 'and the second one'));
 });
 
 /** Opens the editor and puts the cursor in the first line. */
 async function edit(page, cloud, id = 'letter') {
   await page.goto(`${cloud.url}/office/word/edit/?file=${id}`);
-  await expect(page.locator('#status')).toBeHidden({ timeout: 90_000 });
+  await ready(page);
   // The document is drawn on a canvas, so the click goes to where the text is.
-  await page.waitForTimeout(1500);
   const { width, height } = page.viewportSize();
   await page.mouse.click(width / 2, height * 0.6);
 }
 
-const save = (page) => page.keyboard.press('ControlOrMeta+s');
 const lastText = (cloud) => textOf(cloud.saves.at(-1).bytes).join('\n');
 
 test('a document can be read, copied and searched, but not changed @phone', async ({ page, cloud }) => {
