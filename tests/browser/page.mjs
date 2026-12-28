@@ -44,6 +44,23 @@ export const inOrder = (cloud) =>
 /** Saves by hand. */
 export const save = (page) => page.keyboard.press('ControlOrMeta+s');
 
+/** Draws nothing until `act` is done, as on a page too slow to draw between two keys. */
+export async function inOneFrame(page, act) {
+  await page.evaluate(() => {
+    const draw = window.requestAnimationFrame;
+    const waiting = [];
+    window.requestAnimationFrame = (frame) => waiting.push(frame);
+    window.drawAgain = () => {
+      window.requestAnimationFrame = draw;
+      for (const frame of waiting) draw.call(window, frame);
+    };
+  });
+  await page.waitForTimeout(100);
+  await act();
+  await page.evaluate(() => window.drawAgain());
+  await drawn(page);
+}
+
 /** Types all of `text` between two frames, as on a page too slow to draw in between. What is not on an English
  * keyboard comes from an input method, like that of Japanese, an accent key or an emoji panel. */
 export async function typeAtOnce(page, text) {

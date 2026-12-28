@@ -19,6 +19,11 @@ impl Steps {
         }
     }
 
+    /// Keeps all of `events` for the next frame.
+    pub fn keep(&mut self, events: &mut Vec<Event>) {
+        self.held.append(events);
+    }
+
     /// Whether another frame is needed.
     pub fn waiting(&self) -> bool {
         !self.held.is_empty()
@@ -114,6 +119,16 @@ mod tests {
         ];
         // The arrow; the letter that begins the edit; the rest of the text with Enter; the save.
         assert_eq!(frames(events, |frame| frame == 2), [1, 2, 3, 1]);
+    }
+
+    #[test]
+    fn what_is_kept_comes_first_in_the_next_frame() {
+        let mut steps = Steps::default();
+        steps.keep(&mut vec![text("a")]);
+        assert!(steps.waiting());
+        let mut events = vec![text("b")];
+        steps.take_one(&mut events, true);
+        assert_eq!(events, [text("a"), text("b")]);
     }
 
     #[test]

@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { AUTOSAVE, drawn, expect, inOrder, MIXED, ready, save, test, typeAtOnce } from './page.mjs';
+import { AUTOSAVE, drawn, expect, inOneFrame, inOrder, MIXED, ready, save, test, typeAtOnce } from './page.mjs';
 import { cellsOf, xlsx } from './xlsx.mjs';
 
 const rows = [
@@ -117,6 +117,35 @@ test('letters that come faster than the page draws are all kept, in order', asyn
   await typeAtOnce(page, `Rent and power ${MIXED}`);
   await page.keyboard.press('Enter');
   await expect.poll(() => saved(cloud).A1, AUTOSAVE).toBe(`Rent and power ${MIXED}`);
+});
+
+for (const key of ['ControlOrMeta+s', 'F12']) {
+  test(`${key} saves a cell that is still open for typing`, async ({ page, cloud }) => {
+    await open(page, cloud);
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.type('1000');
+    await drawn(page);
+    await page.keyboard.press(key);
+    if (key === 'F12') await page.getByRole('dialog').getByRole('textbox').press('Enter');
+    await expect(page.locator('#notice')).toContainText('Saved to TMA Cloud');
+    expect(saved(cloud).B1).toBe('1000');
+  });
+}
+
+test('a letter typed right after Ctrl+S is kept', async ({ page, cloud }) => {
+  await open(page, cloud);
+  await page.keyboard.press('ArrowRight');
+  await type(page, '1000');
+  await drawn(page);
+  await inOneFrame(page, async () => {
+    await save(page);
+    await page.keyboard.type('475');
+  });
+  await page.keyboard.press('Enter');
+  await drawn(page);
+  await save(page);
+  await expect.poll(() => cloud.saves.length).toBeGreaterThan(1);
+  expect(saved(cloud).B2).toBe('475');
 });
 
 test('a phone changes a cell @phone', async ({ page, cloud, isMobile }) => {

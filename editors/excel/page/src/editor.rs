@@ -67,6 +67,7 @@ fn build(ctx: &egui::Context, access: Access, bytes: Vec<u8>, letters: BTreeSet<
     Excel {
         app,
         settings,
+        pressed: None,
         asked,
         due: None,
         name: access.name,
@@ -132,6 +133,8 @@ impl FontFetcher for NoFonts {
 struct Excel {
     app: SheetApp,
     settings: Settings,
+    /// GridCraft's command for the save key that was pressed.
+    pressed: Option<&'static str>,
     asked: Rc<Cell<Option<Asked>>>,
     due: Option<Asked>,
     /// The name of TMA Cloud's file, and what GridCraft calls it: an older format gets another ending.
@@ -185,6 +188,27 @@ impl Excel {
             }
         }
         Ok(())
+    }
+
+    /// GridCraft hears its save keys only while the cells have the keyboard, not while one is open for typing.
+    fn take_save_keys(&mut self, events: &mut Vec<egui::Event>) {
+        if self.app.dialog.is_some() || self.app.message.is_some() {
+            return;
+        }
+        events.retain(|event| {
+            let egui::Event::Key { key, pressed: true, repeat, modifiers, .. } = event else { return true };
+            // Ctrl and Alt together are AltGr, which types.
+            let command = match key {
+                egui::Key::S if modifiers.command && !modifiers.alt && modifiers.shift => "file.saveAs",
+                egui::Key::S if modifiers.command && !modifiers.alt => "file.save",
+                egui::Key::F12 if modifiers.is_none() => "file.saveAs",
+                _ => return true,
+            };
+            if !repeat {
+                self.pressed = Some(command);
+            }
+            false
+        });
     }
 
     /// A save waits one frame: shortcuts run before the letters typed in the same frame reach their cell.
@@ -287,7 +311,13 @@ impl Editor for Excel {
 
     fn input(&mut self, ctx: &egui::Context, raw: &mut egui::RawInput) {
         let editing = self.app.editor.is_some() || ctx.text_edit_focused();
-        self.steps.take_one(&mut raw.events, editing);
+        if self.due.is_some() {
+            // The save closes the open cell first. One begun after Ctrl+S would lose the letter it began with.
+            self.steps.keep(&mut raw.events);
+        } else {
+            self.steps.take_one(&mut raw.events, editing);
+        }
+        self.take_save_keys(&mut raw.events);
         self.fonts.follow(&raw.events);
         self.app.raw_input_hook(ctx, raw);
         self.app.before_input(ctx);
@@ -313,6 +343,10 @@ impl Editor for Excel {
         self.app.ui(ui);
         if let Some(on) = autosave {
             *on = self.app.ui.autosave;
+        }
+        if let Some(command) = self.pressed.take() {
+            // It enters the open cell first.
+            self.app.run_or_alert(command, serde_json::json!({}));
         }
         self.save_what_was_asked(ui.ctx());
     }
