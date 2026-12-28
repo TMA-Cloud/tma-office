@@ -34,6 +34,13 @@ pub struct Viewer {
     zoom: Cell<f64>,
     /// Follows the window's width until the person picks a zoom.
     fit: Cell<bool>,
+    /// What [`density`] was when the pages were last drawn.
+    density: Cell<f64>,
+}
+
+/// The screen's pixels in a CSS pixel.
+fn density() -> f64 {
+    web_sys::window().map_or(1.0, |w| w.device_pixel_ratio())
 }
 
 impl Viewer {
@@ -57,7 +64,8 @@ impl Viewer {
             frames.push(frame.unchecked_into());
         }
         let near = RefCell::new(vec![false; total]);
-        let viewer = Rc::new(Self { doc, layout, scroller, frames, near, zoom: Cell::new(1.0), fit: Cell::new(true) });
+        let (zoom, fit, density) = (Cell::new(1.0), Cell::new(true), Cell::new(density()));
+        let viewer = Rc::new(Self { doc, layout, scroller, frames, near, zoom, fit, density });
         viewer.fit_width();
         viewer.watch()?;
         viewer.connect();
@@ -133,8 +141,15 @@ impl Viewer {
         // The same place in the document stays at the top.
         self.scroller.set_scroll_top((top / height.max(1.0) * f64::from(self.scroller.scroll_height())).round() as i32);
         if let Some(level) = element("level") {
-            level.set_text_content(Some(&format!("{:.0}%", zoom * 100.0)));
+            let percent = format!("{:.0}%", zoom * 100.0);
+            let _ = level.set_attribute("aria-label", &format!("{percent}, fit the page width"));
+            level.set_text_content(Some(&percent));
         }
+        self.draw_near();
+    }
+
+    fn draw_near(&self) {
+        self.density.set(density());
         for i in 0..self.frames.len() {
             if self.near.borrow()[i] {
                 self.draw(i);
@@ -150,9 +165,8 @@ impl Viewer {
 
     fn try_draw(&self, i: usize) -> Result<(), JsValue> {
         let page = &self.layout.pages[i];
-        let ratio = web_sys::window().map_or(1.0, |w| w.device_pixel_ratio());
         let longest = f64::from(page.w.max(page.h)).max(1.0);
-        let scale = (PX_PER_PT * self.zoom.get() * ratio).min(MAX_SIDE / longest);
+        let scale = (PX_PER_PT * self.zoom.get() * density()).min(MAX_SIDE / longest);
         let drawn = wordcraft_render::render_page(&self.doc, page, scale as f32, &Default::default());
         let canvas: HtmlCanvasElement = document().ok_or("no page")?.create_element("canvas")?.unchecked_into();
         canvas.set_width(drawn.width);
@@ -223,9 +237,25 @@ impl Viewer {
         on_window("resize", move |_| {
             if viewer.fit.get() {
                 viewer.fit_width();
+            } else if viewer.density.get() != density() {
+                viewer.draw_near();
             }
         });
+        self.follow_density();
         self.focus();
+    }
+
+    /// Draws again on a screen of another kind, where the window may keep its size. The browser tells only that
+    /// the density is no longer the one asked about, so each change asks anew.
+    fn follow_density(self: &Rc<Self>) {
+        let same = format!("(resolution: {}dppx)", density());
+        let Some(query) = web_sys::window().and_then(|w| w.match_media(&same).ok().flatten()) else { return };
+        let viewer = self.clone();
+        let changed = Closure::once_into_js(move || {
+            viewer.draw_near();
+            viewer.follow_density();
+        });
+        query.set_onchange(Some(changed.unchecked_ref()));
     }
 
     /// The page across the middle of the screen.

@@ -14,8 +14,6 @@ tma-host = { workspace = true }
 word-check = { workspace = true }
 word-fonts = { workspace = true }
 wordcraft-doc = { workspace = true }
-wordcraft-docx = { workspace = true }
-wordcraft-docbin = { workspace = true }
 wordcraft-layout = { workspace = true }
 wordcraft-render = { workspace = true }
 console_log = "1"
@@ -25,5 +23,10 @@ wasm-bindgen = { workspace = true }
 wasm-bindgen-futures = { workspace = true }
 web-sys = { workspace = true, features = [
   "CanvasRenderingContext2d", "ClipboardEvent", "DataTransfer", "DocumentFragment", "DomTokenList", "Document", "DomRect", "Element", "HtmlCanvasElement", "HtmlElement", "HtmlButtonElement", "ImageData", "IntersectionObserver",
-  "IntersectionObserverEntry", "IntersectionObserverInit", "HtmlCollection", "HtmlInputElement", "KeyboardEvent", "NodeList", "Range", "Selection", "TextMetrics", "Window",
+  "IntersectionObserverEntry", "IntersectionObserverInit", "HtmlCollection", "HtmlInputElement", "KeyboardEvent", "MediaQueryList", "NodeList", "Range", "Selection", "TextMetrics", "Window",
 ] }
+
+[dev-dependencies]
+office-package = { workspace = true, features = ["testing"] }
+word-check = { workspace = true }
+wordcraft-layout = { workspace = true }

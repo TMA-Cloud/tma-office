@@ -1,17 +1,20 @@
 //! The search bar: marks every match on the pages and steps from one to the next.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::rc::Rc;
 
 use tma_host::page::{listen, on_window};
 use wasm_bindgen::prelude::*;
 use web_sys::{HtmlInputElement, KeyboardEvent};
-use wordcraft_doc::{Pos, StoryRef};
+use wordcraft_doc::{Path, Pos, StoryRef};
+use wordcraft_layout::Placed;
 
 use crate::find::places;
 use crate::pages::Viewer;
 use crate::start::element;
+use crate::words::Words;
 
 /// More marks than this would say nothing and slow the pages down.
 const MOST: usize = 2000;
@@ -22,6 +25,8 @@ type Marks = Vec<(usize, [f32; 4])>;
 pub struct Search {
     viewer: Rc<Viewer>,
     input: HtmlInputElement,
+    /// Every paragraph on the pages once, as they show it; read when something is first looked for.
+    words: OnceCell<Vec<(StoryRef, Path, Words)>>,
     found: RefCell<Vec<Marks>>,
     /// Whether there were more than [`MOST`].
     more: Cell<bool>,
@@ -32,8 +37,14 @@ impl Search {
     pub fn start(viewer: Rc<Viewer>) {
         let Some(input) = element("words") else { return };
         let input: HtmlInputElement = input.unchecked_into();
-        let search =
-            Rc::new(Self { viewer, input, found: RefCell::default(), more: Cell::new(false), at: Cell::new(0) });
+        let search = Rc::new(Self {
+            viewer,
+            input,
+            words: OnceCell::new(),
+            found: RefCell::default(),
+            more: Cell::new(false),
+            at: Cell::new(0),
+        });
         let on = |id: &str, run: fn(&Self)| {
             if let Some(button) = element(id) {
                 let search = search.clone();
@@ -103,29 +114,44 @@ impl Search {
         self.go();
     }
 
+    fn words(&self) -> Vec<(StoryRef, Path, Words)> {
+        let (doc, layout) = self.viewer.document();
+        let mut words = Vec::new();
+        let mut seen = BTreeSet::new();
+        let pages = layout.pages.iter();
+        let mut items: Vec<&Placed> = pages.flat_map(|p| [&p.header, &p.items, &p.footer]).flatten().rev().collect();
+        while let Some(item) = items.pop() {
+            match item {
+                Placed::Clip { items: inside, .. } => items.extend(inside.iter().rev()),
+                Placed::Lines { story, path, para, .. } if seen.insert((*story, path)) => {
+                    if let Some(paragraph) = doc.para(*story, path) {
+                        words.push((*story, path.clone(), Words::of(para, &paragraph.text)));
+                    }
+                }
+                _ => {}
+            }
+        }
+        words
+    }
+
     fn matches(&self, wanted: &str) -> Vec<Marks> {
         let (doc, layout) = self.viewer.document();
-        let stories = std::iter::once(StoryRef::Body).chain(doc.parts.keys().map(|id| StoryRef::Part(*id)));
         let mut found = Vec::new();
         self.more.set(false);
-        for story in stories {
-            for path in doc.para_paths(story) {
-                let Some(paragraph) = doc.para(story, &path) else { continue };
-                for place in places(&paragraph.text, wanted) {
-                    if found.len() == MOST {
-                        self.more.set(true);
-                        return found;
-                    }
-                    let end = |off| Pos::new(story, path.clone(), off);
-                    let marks: Marks = layout
-                        .selection_rects(doc, &end(place.start), &end(place.end), 0)
-                        .into_iter()
-                        .map(|(page, r)| (page, [r.x, r.y, r.w, r.h]))
-                        .collect();
-                    // Hidden text is on no page.
-                    if !marks.is_empty() {
-                        found.push(marks);
-                    }
+        for (story, path, words) in self.words.get_or_init(|| self.words()) {
+            for place in places(&words.text, wanted).iter().map(|place| words.place(place)) {
+                if found.len() == MOST {
+                    self.more.set(true);
+                    return found;
+                }
+                let end = |off| Pos::new(*story, path.clone(), off);
+                let marks: Marks = layout
+                    .selection_rects(doc, &end(place.start), &end(place.end), 0)
+                    .into_iter()
+                    .map(|(page, r)| (page, [r.x, r.y, r.w, r.h]))
+                    .collect();
+                if !marks.is_empty() {
+                    found.push(marks);
                 }
             }
         }

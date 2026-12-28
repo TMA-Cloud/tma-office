@@ -12,6 +12,8 @@ use wordcraft_doc::{Document, StoryRef};
 use wordcraft_layout::para::{ClKind, VisCl};
 use wordcraft_layout::{Page, ParaLayout, Placed};
 
+use crate::words::{joined, shown};
+
 /// What the widths are measured at, as large as the drawn text is small.
 const MEASURED: f64 = 100.0;
 
@@ -50,13 +52,12 @@ fn add(doc: &Document, items: &[Placed], ruler: &Ruler, html: &mut String) {
                         doc.parts.get(id).is_some_and(|p| matches!(p.kind, PartKind::Header | PartKind::Footer))
                     }
                 };
-                // A paragraph that began on the page before goes on without a new line when copied.
-                let class = match (repeated, *l0 > 0) {
-                    (true, _) => " class=\"repeated\"",
-                    (_, true) => " class=\"goes-on\"",
-                    _ => "",
-                };
-                let _ = write!(html, "<p{class}>");
+                html.push_str(if repeated { "<p class=\"repeated\"" } else { "<p" });
+                // Only a part of its paragraph, whose other parts are on other pages.
+                if *l0 > 0 || *l1 < para.lines.len() {
+                    let _ = write!(html, " data-of=\"{story:?} {:?}\"", path.0);
+                }
+                html.push('>');
                 for line in *l0..*l1 {
                     add_line(para, line, *l0, text, (*x, *y, *turn), ruler, html);
                 }
@@ -121,6 +122,8 @@ fn add_line(
             ClKind::LineBreak => Some("<i>\n</i>"),
             _ => Some(""),
         };
+        let (shown, is_object) = shown(para, k, text);
+        let gap = gap.filter(|_| !is_object);
         let look = (cluster.style, l.vis.get(k - l.c0).is_some_and(VisCl::is_rtl));
         if (gap.is_some() || look != piece.look) && !piece.text.is_empty() {
             put(std::mem::take(&mut piece), html);
@@ -134,7 +137,7 @@ fn add_line(
         }
         piece.left = piece.left.min(left);
         piece.right = piece.right.max(right);
-        piece.text.push_str(text.get(cluster.start..cluster.end).unwrap_or_default());
+        piece.text.extend(shown.chars().filter(|c| *c != '\u{fffc}'));
     }
     put(piece, html);
 }
@@ -167,13 +170,10 @@ pub fn copy_paragraphs(pages: &Element) {
 fn selected() -> Option<String> {
     let part = web_sys::window()?.get_selection().ok()??.get_range_at(0).ok()?.clone_contents().ok()?;
     let paragraphs = part.query_selector_all("p:not(.repeated)").ok()?;
-    let mut text = String::new();
-    for i in 0..paragraphs.length() {
-        let paragraph: Element = paragraphs.item(i)?.unchecked_into();
-        if i > 0 && !paragraph.class_list().contains("goes-on") {
-            text.push('\n');
-        }
-        text.push_str(&paragraph.text_content().unwrap_or_default());
-    }
+    let paragraphs = (0..paragraphs.length()).filter_map(|i| paragraphs.item(i));
+    let text = joined(paragraphs.map(|paragraph| {
+        let paragraph: Element = paragraph.unchecked_into();
+        (paragraph.get_attribute("data-of"), paragraph.text_content().unwrap_or_default())
+    }));
     if text.is_empty() { part.text_content().filter(|t| !t.is_empty()) } else { Some(text) }
 }

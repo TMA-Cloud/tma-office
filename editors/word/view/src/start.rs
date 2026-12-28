@@ -3,6 +3,7 @@
 use tma_host::{Access, Error, page};
 use wasm_bindgen::JsCast as _;
 use web_sys::{Element, HtmlElement};
+use word_check::Closed;
 
 use crate::pages::Viewer;
 
@@ -24,19 +25,15 @@ async fn show(id: &str) -> Result<(), Error> {
     word_fonts::load_stand_ins(&word_check::fonts(&bytes)).await;
     word_fonts::load_for(&word_check::letters(&bytes)).await;
     let failed = |message: String| Error { status: None, message };
-    let doc = read(&bytes).map_err(|e| {
-        log::error!("{}: {e}", access.name);
-        failed("This document can't be shown. Download it to open it on your computer.".into())
+    let doc = word_check::open(&bytes).map_err(|e| {
+        log::error!("{}: {e:?}", access.name);
+        let why = match e {
+            Closed::ByPassword => "This document has a password.",
+            Closed::Damaged(_) => "This document can't be shown.",
+        };
+        failed(format!("{why} Download it to open it on your computer."))
     })?;
     Viewer::start(doc).map_err(|e| failed(format!("The pages couldn't be drawn. ({e:?})")))
-}
-
-fn read(bytes: &[u8]) -> Result<wordcraft_doc::Document, String> {
-    if bytes.starts_with(b"PK") {
-        wordcraft_docx::read(bytes).map_err(|e| e.to_string())
-    } else {
-        wordcraft_docbin::read(bytes).map_err(|e| e.to_string())
-    }
 }
 
 /// Whether the editor could take this kind of file at all.

@@ -11,6 +11,8 @@ mod search;
 mod start;
 #[cfg(target_arch = "wasm32")]
 mod text;
+#[cfg(any(target_arch = "wasm32", test))]
+mod words;
 
 #[cfg(target_arch = "wasm32")]
 fn main() {
