@@ -1,5 +1,5 @@
 use deckcraft_engine::model::defaults::new_presentation;
-use office_package::testing::{zipped, zipped_without};
+use office_package::testing::{laid_out, zipped, zipped_without};
 
 use super::*;
 
@@ -46,6 +46,25 @@ fn each_thing_a_save_drops_is_named() {
         let after = zipped_without(&FULL, part, gone).unwrap();
         let Err(Unsafe::Loses(what)) = compare(&before, || Ok(after)) else { panic!("losing {gone} went unnoticed") };
         assert!(what.contains(&lost.into()), "{gone}: {what:?}");
+    }
+}
+
+#[test]
+fn it_does_not_matter_where_a_program_puts_the_parts() {
+    let renamed =
+        [("media/", "pictures/"), ("slides/", "pages/"), ("comments/", "remarks/"), ("notesSlides/", "notes/")];
+    let full = laid_out(&FULL, &renamed);
+    let full: Vec<(&str, &str)> = full.iter().map(|(name, data)| (name.as_str(), data.as_str())).collect();
+    let before = zipped(&full).unwrap();
+    for (part, gone, lost) in [
+        ("ppt/pages/slide1.xml", "Plan", "some text"),
+        ("ppt/pages/slide1.xml", "<p:fade/>", "a transition"),
+        ("ppt/notes/notesSlide1.xml", "Speak up", "some text"),
+        ("ppt/remarks/comment1.xml", "Why?", "some text"),
+        ("ppt/pictures/a.png", "picture", "a picture"),
+    ] {
+        let after = zipped_without(&full, part, gone).unwrap();
+        assert_eq!(compare(&before, || Ok(after)), Err(Unsafe::Loses(vec![lost.into()])), "{gone}");
     }
 }
 

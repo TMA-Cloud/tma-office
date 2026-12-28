@@ -8,7 +8,8 @@ use office_package::{BytesStart, Contents, Look, Package};
 use cells::Cells;
 
 const EXCEL: Look = Look {
-    is_story,
+    // [`cells`] reads the sheets.
+    stories: &["drawing", "chartUserShapes", "comments", "threadedComment"],
     text: &["t"],
     named,
     parts: &[
@@ -32,7 +33,6 @@ const EXCEL: Look = Look {
         ("dialogsheet", "a dialog sheet"),
         ("xlMacrosheet", "the macros"),
     ],
-    media: "xl/media/",
 };
 
 /// Elements whose disappearance means content was lost, with the words a person would use.
@@ -55,12 +55,6 @@ const COUNTED: [(&str, &str); 13] = [
 fn named(element: &BytesStart<'_>) -> Option<&'static str> {
     let name = element.local_name();
     COUNTED.iter().find(|(n, _)| *n == name.as_ref()).map(|(_, what)| *what)
-}
-
-/// Parts whose text and elements count as they are; [`cells`] reads the sheets.
-fn is_story(name: &str, _kind: &str) -> bool {
-    ["xl/drawings/", "xl/comments", "xl/threadedComments/"].iter().any(|folder| name.starts_with(folder))
-        && name.ends_with(".xml")
 }
 
 pub struct Workbook {

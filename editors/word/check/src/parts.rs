@@ -23,7 +23,7 @@ const COUNTED: [(&str, &str); 14] = [
 ];
 
 const WORD: Look = Look {
-    is_story,
+    stories: &["officeDocument", "header", "footer", "footnotes", "endnotes", "comments"],
     text: &["t", "delText"],
     named,
     parts: &[
@@ -33,13 +33,12 @@ const WORD: Look = Look {
         ("oleObject", "an embedded file"),
         ("diagramData", "a SmartArt graphic"),
     ],
-    media: "word/media/",
 };
 
 pub fn read(bytes: &[u8]) -> Result<Contents, String> {
     let package = Package::read(bytes)?;
     let mut contents = Contents::read(&package, &WORD)?;
-    if package.part("word/settings.xml").is_some_and(|xml| String::from_utf8_lossy(xml).contains("<w:mailMerge")) {
+    if package.of_kind("settings").is_some_and(|xml| String::from_utf8_lossy(xml).contains("<w:mailMerge")) {
         contents.add("the mail merge setup", 1);
     }
     Ok(contents)
@@ -52,12 +51,6 @@ fn named(element: &BytesStart<'_>) -> Option<&'static str> {
         return (prefixed(element, "fldCharType").as_deref() == Some("begin")).then_some(FIELD);
     }
     COUNTED.iter().find(|(n, _)| *n == name.as_ref()).map(|(_, what)| *what)
-}
-
-/// Parts that hold text a person reads, wherever the program that wrote them put them.
-fn is_story(name: &str, kind: &str) -> bool {
-    const STORIES: [&str; 6] = ["officeDocument", "header", "footer", "footnotes", "endnotes", "comments"];
-    STORIES.contains(&kind) && name.ends_with(".xml")
 }
 
 #[cfg(test)]

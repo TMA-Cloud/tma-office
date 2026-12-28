@@ -1,4 +1,4 @@
-use office_package::testing::{zipped, zipped_without};
+use office_package::testing::{laid_out, zipped, zipped_without};
 
 use super::*;
 
@@ -49,6 +49,24 @@ fn each_thing_a_save_drops_is_named() {
         ("xl/media/a.png", "picture", "a picture"),
     ] {
         let after = zipped_without(&FULL, part, gone).unwrap();
+        assert_eq!(compare(&before, || Ok(after)), Err(Unsafe::Loses(vec![lost.into()])), "{gone}");
+    }
+}
+
+#[test]
+fn it_does_not_matter_where_a_program_puts_the_parts() {
+    let renamed =
+        [("media/", "pictures/"), ("drawings/", "art/"), ("comments1", "notes"), ("sharedStrings.xml", "s.xml")];
+    let full = laid_out(&FULL, &renamed);
+    let full: Vec<(&str, &str)> = full.iter().map(|(name, data)| (name.as_str(), data.as_str())).collect();
+    let before = zipped(&full).unwrap();
+    for (part, gone, lost) in [
+        ("xl/s.xml", "total", "a value"),
+        ("xl/notes.xml", "Why?", "some text"),
+        ("xl/art/drawing1.xml", r#"<graphicFrame r:id="r2"/>"#, "a chart"),
+        ("xl/pictures/a.png", "picture", "a picture"),
+    ] {
+        let after = zipped_without(&full, part, gone).unwrap();
         assert_eq!(compare(&before, || Ok(after)), Err(Unsafe::Loses(vec![lost.into()])), "{gone}");
     }
 }

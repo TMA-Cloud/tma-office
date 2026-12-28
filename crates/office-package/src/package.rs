@@ -36,8 +36,25 @@ const NAMED_BY_ID: [&str; 10] = [
 /// step of the relationship's type, such as "chart".
 type Used = BTreeMap<String, String>;
 
+/// Every part's name by its lowercase form: links may write it in other case than the package does.
+#[derive(Default)]
+struct Names(BTreeMap<String, String>);
+
+impl Names {
+    fn of(parts: &BTreeMap<String, Vec<u8>>) -> Self {
+        Self(parts.keys().map(|name| (name.to_ascii_lowercase(), name.clone())).collect())
+    }
+
+    /// The part a path means, or the path itself when there is none.
+    fn meant(&self, path: String) -> String {
+        let found = |path: &str| self.0.get(&path.to_ascii_lowercase()).cloned();
+        found(&path).or_else(|| found(&decoded(&path))).unwrap_or(path)
+    }
+}
+
 pub struct Package {
     parts: BTreeMap<String, Vec<u8>>,
+    names: Names,
     used: Used,
     pub has_macros: bool,
 }
@@ -71,10 +88,15 @@ impl Package {
             }
             parts.insert(name, data);
         }
-        let has_macros = parts.keys().any(|name| name.ends_with("vbaProject.bin"));
-        let used = referenced(&parts)?;
+        let names = Names::of(&parts);
+        let used = referenced(&parts, &names)?;
+        let has_macros = used.values().any(|kind| kind == "vbaProject")
+            || parts.keys().any(|name| name.to_ascii_lowercase().ends_with("vbaproject.bin"));
         parts.retain(|name, _| used.contains_key(name));
-        Ok(Self { parts, used, has_macros })
+        let package = Self { parts, names, used, has_macros };
+        // Without it there would be nothing to compare, and so nothing to miss.
+        package.of_kind("officeDocument").ok_or("the file has no document in it")?;
+        Ok(package)
     }
 
     pub fn parts(&self) -> impl Iterator<Item = (&str, &[u8])> {
@@ -86,14 +108,19 @@ impl Package {
         self.used.get(name).map(String::as_str).unwrap_or_default()
     }
 
+    /// The first part of a kind, wherever the program that wrote it put it.
+    pub fn of_kind(&self, kind: &str) -> Option<&[u8]> {
+        self.used.iter().filter(|(_, is)| *is == kind).find_map(|(name, _)| self.part(name))
+    }
+
     /// The parts `name` refers to, by the ids it uses for them.
     pub fn targets(&self, name: &str) -> Result<BTreeMap<String, String>, String> {
         let (base, file) = name.rsplit_once('/').map_or(("", name), |(base, file)| (base, file));
         let mut targets = BTreeMap::new();
-        if let Some(rels) = self.part(&format!("{base}/_rels/{file}.rels")) {
+        if let Some(rels) = self.part(&self.names.meant(format!("{base}/_rels/{file}.rels"))) {
             elements(rels, |element| {
                 if let (Some(id), Some(target)) = (attribute(element, "Id"), attribute(element, "Target")) {
-                    targets.insert(id, resolve(base, &target));
+                    targets.insert(id, self.names.meant(resolve(base, &target)));
                 }
             })?;
         }
@@ -232,18 +259,18 @@ fn attribute_where(element: &BytesStart<'_>, is_it: impl Fn(&str) -> bool) -> Op
 }
 
 /// Every part another part really uses. Office leaves unused ones behind, and dropping those loses nothing.
-fn referenced(parts: &BTreeMap<String, Vec<u8>>) -> Result<Used, String> {
+fn referenced(parts: &BTreeMap<String, Vec<u8>>, names: &Names) -> Result<Used, String> {
     let mut used = Used::new();
     for (name, data) in parts.iter().filter(|(n, _)| n.ends_with(".rels")) {
         // `word/_rels/document.xml.rels` holds paths relative to `word/`.
         let (base, owner) = name.split_once("_rels/").unwrap_or(("", name));
-        let owner = parts.get(&format!("{base}{}", owner.trim_end_matches(".rels")));
+        let owner = parts.get(&names.meant(format!("{base}{}", owner.trim_end_matches(".rels"))));
         let owner = owner.map(|xml| String::from_utf8_lossy(xml)).unwrap_or_default();
         let mut relationships = Vec::new();
         elements(data, |element| {
             let value = |key| attribute(element, key);
             if let (Some(target), Some(kind), Some(id)) = (value("Target"), value("Type"), value("Id")) {
-                relationships.push((resolve(base, &target), kind, id));
+                relationships.push((names.meant(resolve(base, &target)), kind, id));
             }
         })?;
         let ids: BTreeSet<&str> = relationships.iter().map(|(_, _, id)| id.as_str()).collect();
@@ -273,6 +300,19 @@ fn resolve(base: &str, target: &str) -> String {
         }
     }
     path.join("/")
+}
+
+/// A path as it is without the codes of an address, such as `%20` for a space.
+fn decoded(path: &str) -> String {
+    let mut out = Vec::with_capacity(path.len());
+    let mut rest = path.as_bytes();
+    while let [first, after @ ..] = rest {
+        let code = after.get(..2).filter(|_| *first == b'%').and_then(|code| std::str::from_utf8(code).ok());
+        let byte = code.and_then(|code| u8::from_str_radix(code, 16).ok());
+        out.push(byte.unwrap_or(*first));
+        rest = if byte.is_some() { after.get(2..).unwrap_or_default() } else { after };
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 #[cfg(test)]
@@ -319,7 +359,10 @@ mod tests {
         let parts = [("t.xml", "<a:font typeface=\"맑은 고딕\"/>"), ("a.xml", "<t>é</t>")];
         let parts = parts.map(|(name, xml)| (name.to_owned(), xml.as_bytes().to_vec())).into();
         let used = Used::from([("t.xml".to_owned(), "theme".to_owned())]);
-        assert_eq!(String::from_iter(letters(&Package { parts, used, has_macros: false })), "é");
+        assert_eq!(
+            String::from_iter(letters(&Package { parts, names: Names::default(), used, has_macros: false })),
+            "é"
+        );
     }
 
     #[test]
@@ -333,7 +376,7 @@ mod tests {
     fn letters_are_found_in_attributes_and_codes() {
         let sheet = r#"<sheet name="Лист"/><t>&#x645;&#26085;&amp;</t>"#;
         let parts = BTreeMap::from([("a.xml".to_owned(), sheet.as_bytes().to_vec())]);
-        let package = Package { parts, used: Used::new(), has_macros: false };
+        let package = Package { parts, names: Names::default(), used: Used::new(), has_macros: false };
         assert_eq!(String::from_iter(letters(&package)), "Листم日");
     }
 
@@ -342,7 +385,7 @@ mod tests {
         let run =
             r#"<w:rFonts w:ascii="Arial" w:hAnsi="Times New Roman" w:eastAsia="SimSun"/><a:latin typeface="Calibri"/>"#;
         let parts = BTreeMap::from([("word/document.xml".to_owned(), run.as_bytes().to_vec())]);
-        let package = Package { parts, used: Used::new(), has_macros: false };
+        let package = Package { parts, names: Names::default(), used: Used::new(), has_macros: false };
         assert_eq!(Vec::from_iter(font_names(&package)), ["Arial", "Calibri", "Times New Roman"]);
     }
 
@@ -351,8 +394,40 @@ mod tests {
         let rels = r#"<Relationships><Relationship Id="r1" Type="x/image" Target="media/a.png"/>
             <Relationship Id="r2" Type="x/image" Target="media/b.png"/><Relationship Id="r3" Type="x/settings" Target="settings.xml"/></Relationships>"#;
         let parts = [("word/document.xml", r#"<a:blip r:embed="r1"/>"#), ("word/_rels/document.xml.rels", rels)];
-        let used = referenced(&parts.map(|(n, x)| (n.to_owned(), x.as_bytes().to_vec())).into()).unwrap();
+        let parts = parts.map(|(n, x)| (n.to_owned(), x.as_bytes().to_vec())).into();
+        let used = referenced(&parts, &Names::of(&parts)).unwrap();
         let used: Vec<_> = used.iter().filter(|(n, _)| !n.ends_with(".rels")).map(|(n, k)| (&**n, &**k)).collect();
         assert_eq!(used, [("word/media/a.png", "image"), ("word/settings.xml", "settings")]);
+    }
+
+    #[test]
+    fn a_link_finds_its_part_as_the_editors_do() {
+        let root = ROOT.replace("a.xml", "/Word/Main.xml");
+        let rels = r#"<Relationships><Relationship Id="r1" Type="x/image" Target="../My%20Pictures/%c3%a9.png"/></Relationships>"#;
+        let parts = [
+            ("_rels/.rels", root.as_str()),
+            ("word/main.xml", r#"<a r:id="r1"/>"#),
+            ("word/_rels/Main.xml.rels", rels),
+            ("my pictures/é.png", "picture"),
+        ];
+        let package = Package::read(&zipped(&parts).unwrap()).unwrap();
+        assert_eq!(package.kind("my pictures/é.png"), "image");
+        assert_eq!(package.targets("word/main.xml").unwrap()["r1"], "my pictures/é.png");
+        assert_eq!(decoded("100%.png%4"), "100%.png%4", "no code at all");
+    }
+
+    #[test]
+    fn a_package_without_its_document_is_none() {
+        let read = |parts: &[(&str, &str)]| Package::read(&zipped(parts).unwrap()).map(|_| ());
+        assert_eq!(read(&[("_rels/.rels", ROOT), ("b.xml", "<a/>")]), Err("the file has no document in it".into()));
+        assert_eq!(read(&[("a.xml", "<a/>")]), Err("the file has no document in it".into()));
+    }
+
+    #[test]
+    fn macros_are_found_under_any_name() {
+        let rels = r#"<Relationships><Relationship Id="r1" Type="x/vbaProject" Target="code.bin"/></Relationships>"#;
+        let parts = [("_rels/.rels", ROOT), ("a.xml", "<a/>"), ("_rels/a.xml.rels", rels), ("code.bin", "code")];
+        assert!(Package::read(&zipped(&parts).unwrap()).unwrap().has_macros);
+        assert!(!Package::read(&zipped(&parts[..2]).unwrap()).unwrap().has_macros);
     }
 }

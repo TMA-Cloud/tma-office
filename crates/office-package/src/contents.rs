@@ -10,8 +10,8 @@ use crate::package::meant_by;
 
 /// Where one format keeps what a person would miss.
 pub struct Look {
-    /// Whether a part holds what a person reads, by its path and its [`Package::kind`].
-    pub is_story: fn(&str, &str) -> bool,
+    /// Parts that hold what a person reads, as [`Package::kind`] says: a program may keep them anywhere.
+    pub stories: &'static [&'static str],
     /// Elements whose text is read, by local name.
     pub text: &'static [&'static str],
     /// The words for an element whose disappearance means content was lost.
@@ -19,9 +19,10 @@ pub struct Look {
     /// Parts that carry content of their own, compared by how many the file uses: what they are, as
     /// [`Package::kind`] says, with the words for one.
     pub parts: &'static [(&'static str, &'static str)],
-    /// Where its pictures, sounds and films are.
-    pub media: &'static str,
 }
+
+/// The kinds of part that are pictures, sounds and films.
+const MEDIA: [&str; 5] = ["image", "hdphoto", "audio", "video", "media"];
 
 #[derive(Default)]
 pub struct Contents {
@@ -38,13 +39,14 @@ impl Contents {
             out.add("the macros", 1);
         }
         for (name, data) in package.parts() {
-            if name.starts_with(look.media) {
+            let kind = package.kind(name);
+            if MEDIA.contains(&kind) {
                 out.media.insert(data.to_vec());
             }
-            if let Some((_, what)) = look.parts.iter().find(|(kind, _)| *kind == package.kind(name)) {
+            if let Some((_, what)) = look.parts.iter().find(|(part, _)| *part == kind) {
                 out.add(what, 1);
             }
-            if (look.is_story)(name, package.kind(name)) {
+            if look.stories.contains(&kind) {
                 out.read_story(data, look)?;
             }
         }
@@ -119,11 +121,10 @@ mod tests {
     use super::*;
 
     const LOOK: Look = Look {
-        is_story: |_, _| true,
+        stories: &[],
         text: &["t"],
         named: |e| (e.local_name().as_ref() == "tbl").then_some("a table"),
         parts: &[],
-        media: "media/",
     };
 
     fn read(xml: &str) -> Contents {

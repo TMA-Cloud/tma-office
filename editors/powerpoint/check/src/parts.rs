@@ -20,7 +20,7 @@ const COUNTED: [(&str, &str); 13] = [
 ];
 
 const POWERPOINT: Look = Look {
-    is_story,
+    stories: &["slide", "comments"],
     // The older comments have theirs in `text`.
     text: &["t", "text"],
     named,
@@ -35,7 +35,6 @@ const POWERPOINT: Look = Look {
         ("control", "an ActiveX control"),
         ("font", "an embedded font"),
     ],
-    media: "ppt/media/",
 };
 
 /// On the notes pages only what someone put there counts, not the boxes every such page has.
@@ -45,10 +44,12 @@ pub fn read(bytes: &[u8]) -> Result<Contents, String> {
     let package = Package::read(bytes)?;
     let mut contents = Contents::read(&package, &POWERPOINT)?;
     for (name, xml) in package.parts().filter(|(name, _)| name.ends_with(".xml")) {
-        if name.starts_with("ppt/slides/") {
-            transitions(xml, &mut contents)?;
-        } else if name.starts_with("ppt/notesSlides/") {
-            contents.read_story(without_page_numbers(&String::from_utf8_lossy(xml)).as_bytes(), &NOTES)?;
+        match package.kind(name) {
+            "slide" => transitions(xml, &mut contents)?,
+            "notesSlide" => {
+                contents.read_story(without_page_numbers(&String::from_utf8_lossy(xml)).as_bytes(), &NOTES)?;
+            }
+            _ => {}
         }
     }
     Ok(contents)
@@ -98,11 +99,6 @@ fn named(element: &BytesStart<'_>) -> Option<&'static str> {
         return kind.ends_with("/chart").then_some("a chart");
     }
     COUNTED.iter().find(|(n, _)| *n == name.as_ref()).map(|(_, what)| *what)
-}
-
-/// Parts that hold what a person reads.
-fn is_story(name: &str, _kind: &str) -> bool {
-    ["ppt/slides/", "ppt/comments/"].iter().any(|folder| name.starts_with(folder)) && name.ends_with(".xml")
 }
 
 #[cfg(test)]

@@ -76,16 +76,16 @@ struct Shared {
 
 pub fn read(package: &Package, contents: &mut Contents) -> Result<Cells, String> {
     let mut shared = Shared::default();
-    if let Some(xml) = package.part("xl/sharedStrings.xml") {
+    if let Some(xml) = package.of_kind("sharedStrings") {
         text_of(xml, "si", &["t"], &["rPh"], |_, text| shared.texts.push(solid(&text)))?;
         shared.looks = runs::inside(xml, "si")?;
     }
-    if let Some(xml) = package.part("xl/styles.xml") {
+    if let Some(xml) = package.of_kind("styles") {
         shared.styles = runs::styles(xml)?;
     }
     let mut cells = Cells::default();
     for (name, path) in sheets(package)? {
-        let Some(xml) = package.part(&path) else { continue };
+        let xml = package.part(&path).ok_or("a sheet is missing in it")?;
         elements(xml, |element| {
             if let Some(what) = named(element) {
                 contents.add(what, 1);
