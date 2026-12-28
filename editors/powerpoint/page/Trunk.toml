@@ -1,0 +1,5 @@
+[build]
+target = "index.html"
+dist = "../../../dist/office/powerpoint"
+public_url = "/office/powerpoint/"
+filehash = true

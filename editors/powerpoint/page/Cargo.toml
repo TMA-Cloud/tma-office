@@ -1,0 +1,26 @@
+[package]
+name = "powerpoint-page"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Show and edit a PowerPoint presentation from TMA Cloud in the browser, with DeckCraft's editor"
+
+[lints]
+workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+editor-shell = { workspace = true }
+office-fonts = { workspace = true }
+powerpoint-check = { workspace = true }
+tma-host = { workspace = true }
+craft = { workspace = true, features = ["font-catalog", "platform-browser", "platform-appearance", "settings", "ui", "window"] }
+deckcraft-engine = { workspace = true }
+deckcraft-fonts = { workspace = true }
+deckcraft-ui-egui = { workspace = true }
+egui = { workspace = true }
+# `wgpu` draws with WebGPU, or WebGL2 where there is none.
+eframe = { workspace = true, features = ["default_fonts", "wgpu", "accesskit"] }
+log = { workspace = true }
+serde_json = { workspace = true }
+wasm-bindgen-futures = { workspace = true }

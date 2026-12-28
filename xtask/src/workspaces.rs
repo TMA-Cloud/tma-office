@@ -14,10 +14,11 @@ pub struct Workspace {
     native: &'static [&'static str],
 }
 
-pub const ALL: [Workspace; 3] = [
+pub const ALL: [Workspace; 4] = [
     Workspace { name: "shared", folder: ".", pages: &[], native: &["xtask", "tma-office"] },
     Workspace { name: "word", folder: "editors/word", pages: &["view", "edit"], native: &[] },
     Workspace { name: "excel", folder: "editors/excel", pages: &["page"], native: &[] },
+    Workspace { name: "powerpoint", folder: "editors/powerpoint", pages: &["page"], native: &[] },
 ];
 
 /// The workspaces `names` asks for; all of them when it names none.
