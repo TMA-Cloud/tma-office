@@ -75,4 +75,9 @@ impl Files for CloudFiles {
     fn browser_saves(&self) -> bool {
         true
     }
+
+    /// The editors say "Save" then, not "Download".
+    fn saves_to_page(&self) -> bool {
+        true
+    }
 }
