@@ -1,6 +1,6 @@
 //! What a PowerPoint package holds, for the comparison before and after a save.
 
-use office_package::{BytesStart, Contents, Look, Package, attribute, elements};
+use office_package::{BytesStart, Contents, Look, Package, THEME_IMAGE, attribute, elements};
 
 /// Elements whose disappearance means content was lost, with the words a person would use.
 const COUNTED: [(&str, &str); 13] = [
@@ -34,6 +34,8 @@ const POWERPOINT: Look = Look {
         ("diagramData", "a SmartArt graphic"),
         ("control", "an ActiveX control"),
         ("font", "an embedded font"),
+        // A slide may have it as its background.
+        (THEME_IMAGE, "a picture"),
     ],
 };
 

@@ -258,14 +258,18 @@ fn attribute_where(element: &BytesStart<'_>, is_it: impl Fn(&str) -> bool) -> Op
     Some(quick_xml::escape::unescape(&found.value).unwrap_or(Cow::Borrowed(&*found.value)).into_owned())
 }
 
+/// The kind of a picture only a theme has. It is a background to choose, which Word and Excel show nowhere.
+pub const THEME_IMAGE: &str = "themeImage";
+
 /// Every part another part really uses. Office leaves unused ones behind, and dropping those loses nothing.
 fn referenced(parts: &BTreeMap<String, Vec<u8>>, names: &Names) -> Result<Used, String> {
     let mut used = Used::new();
+    let mut users: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for (name, data) in parts.iter().filter(|(n, _)| n.ends_with(".rels")) {
         // `word/_rels/document.xml.rels` holds paths relative to `word/`.
         let (base, owner) = name.split_once("_rels/").unwrap_or(("", name));
-        let owner = parts.get(&names.meant(format!("{base}{}", owner.trim_end_matches(".rels"))));
-        let owner = owner.map(|xml| String::from_utf8_lossy(xml)).unwrap_or_default();
+        let user = names.meant(format!("{base}{}", owner.trim_end_matches(".rels")));
+        let owner = parts.get(&user).map(|xml| String::from_utf8_lossy(xml)).unwrap_or_default();
         let mut relationships = Vec::new();
         elements(data, |element| {
             let value = |key| attribute(element, key);
@@ -280,9 +284,16 @@ fn referenced(parts: &BTreeMap<String, Vec<u8>>, names: &Names) -> Result<Used, 
         for (path, kind, id) in &relationships {
             if named.contains(id.as_str()) || !NAMED_BY_ID.iter().any(|k| kind.ends_with(k)) {
                 used.insert(path.clone(), kind.rsplit('/').next().unwrap_or_default().to_owned());
+                users.entry(path.clone()).or_default().push(user.clone());
             }
         }
         used.insert(name.clone(), "relationships".into());
+    }
+    for (path, users) in &users {
+        let of_a_theme = users.iter().all(|user| used.get(user).is_some_and(|kind| kind == "theme"));
+        if of_a_theme && used.get(path).is_some_and(|kind| kind == "image") {
+            used.insert(path.clone(), THEME_IMAGE.into());
+        }
     }
     Ok(used)
 }
@@ -319,6 +330,26 @@ fn decoded(path: &str) -> String {
 mod tests {
     use super::*;
     use crate::testing::zipped;
+
+    #[test]
+    fn a_picture_only_a_theme_has_is_told_from_the_others() {
+        let link =
+            |id: &str, kind: &str, to: &str| format!(r#"<Relationship Id="{id}" Type="x/{kind}" Target="{to}"/>"#);
+        let of_the_book = link("r1", "theme", "look.xml") + &link("r2", "image", "b.png");
+        let of_the_theme = link("r1", "image", "a.png") + &link("r2", "image", "b.png");
+        let rels = |links: &str| format!("<R>{links}</R>");
+        let parts = [
+            ("_rels/.rels", rels(&link("r1", "officeDocument", "book.xml"))),
+            ("book.xml", r#"<b id="r2"/>"#.into()),
+            ("_rels/book.xml.rels", rels(&of_the_book)),
+            ("look.xml", r#"<t a="r1" b="r2"/>"#.into()),
+            ("_rels/look.xml.rels", rels(&of_the_theme)),
+            ("a.png", "a".into()),
+            ("b.png", "b".into()),
+        ];
+        let package = Package::read(&zipped(&parts).unwrap()).unwrap();
+        assert_eq!([package.kind("a.png"), package.kind("b.png")], [THEME_IMAGE, "image"]);
+    }
 
     #[test]
     fn relationship_paths_resolve() {
