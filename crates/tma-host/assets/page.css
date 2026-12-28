@@ -30,6 +30,12 @@ body {
     system-ui,
     sans-serif;
 }
+/* egui takes text through this field. With the browser's own padding it is so narrow that Chrome puts the
+   cursor back at its start after a letter from an emoji panel or a phone's keyboard. */
+canvas + input {
+  min-width: 8px;
+  padding: 0;
+}
 button,
 a.button {
   display: inline-flex;
