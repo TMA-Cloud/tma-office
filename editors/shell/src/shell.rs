@@ -266,6 +266,9 @@ impl<E: Editor> eframe::App for Shell<E> {
         self.follow_document(&ctx);
         let mut on = self.autosave.on;
         self.editor.ui(ui, frame, store::view_only().is_none().then_some(&mut on));
+        if let Some(open) = store::open_file() {
+            page::set_title(&open.name);
+        }
         if on != self.autosave.on {
             self.autosave.on = on;
             page::set_setting(AUTOSAVE, if on { "on" } else { "off" });

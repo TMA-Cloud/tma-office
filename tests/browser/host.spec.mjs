@@ -1,4 +1,4 @@
-// What a page takes from TMA Cloud, whichever editor it shows: the theme.
+// What a page takes from TMA Cloud, whichever editor it shows: the theme, and the name of the tab.
 import { docx } from './docx.mjs';
 import { expect, ready, test } from './page.mjs';
 import { pdf } from './pdf.mjs';
@@ -30,7 +30,7 @@ async function brightness(page) {
 }
 
 for (const [path, [name, make]] of Object.entries(pages)) {
-  test(`${path}: the theme is TMA Cloud's @phone`, async ({ page, cloud }) => {
+  test(`${path}: the theme and the tab are TMA Cloud's @phone`, async ({ page, cloud }) => {
     cloud.add('file', name, make());
     await page.emulateMedia({ colorScheme: 'dark' });
     await page.addInitScript(() => localStorage.setItem('tma-prefs', '(theme:Light,grid_view:false)'));
@@ -38,5 +38,6 @@ for (const [path, [name, make]] of Object.entries(pages)) {
     await ready(page);
     // The browser asks for dark.
     expect(await brightness(page)).toBeGreaterThan(180);
+    await expect(page).toHaveTitle(`${name} - TMA Cloud`);
   });
 }

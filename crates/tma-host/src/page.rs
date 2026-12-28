@@ -31,11 +31,17 @@ pub fn chosen_dark() -> Option<bool> {
     }
 }
 
+/// Names the tab after the document. Some editors put a name of their own there.
+pub fn set_title(name: &str) {
+    let title = format!("{name} - TMA Cloud");
+    if let Some(document) = document().filter(|document| document.title() != title) {
+        document.set_title(&title);
+    }
+}
+
 /// Names the tab after the document, and the address, so a reload opens the same one.
 pub fn set_document(id: &str, name: &str) {
-    if let Some(document) = document() {
-        document.set_title(&format!("{name} - TMA Cloud"));
-    }
+    set_title(name);
     let id: String = js_sys::encode_uri_component(id).into();
     if let Some(history) = web_sys::window().and_then(|w| w.history().ok()) {
         let _ = history.replace_state_with_url(&JsValue::NULL, "", Some(&format!("?file={id}")));
