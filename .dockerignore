@@ -9,6 +9,8 @@
 !crates/
 !editors/
 !xtask/
+# Fonts and dictionaries already downloaded, so the image needn't ask for them again.
+!target/data/
 !LICENSE
 !THIRD-PARTY.md
 

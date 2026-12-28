@@ -16,11 +16,14 @@ RUN rustup target add wasm32-unknown-unknown \
     && curl -fsSL "https://github.com/trunk-rs/trunk/releases/download/v${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz" | tar -xz -C /usr/local/bin
 WORKDIR /src
 COPY . .
+# The cache below hides `target`, so what was downloaded before moves out of it. Each file is checked again.
+RUN mkdir -p target/data && mv target/data /downloaded
 # Browsers take the packed copies, so the large files need no plain one in the image.
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/usr/local/cargo/git,sharing=locked \
     --mount=type=cache,id=tma-office-pages,target=/src/target \
     rm -rf dist \
+    && mkdir -p target/data && cp -rn /downloaded/. target/data/ \
     && cargo xtask pages --release \
     && find dist -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.ttf' -o -name '*.dic' -o -name '*.aff' \) -delete \
     && cp -r dist /pages
