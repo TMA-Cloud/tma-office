@@ -18,14 +18,19 @@ pub async fn open_to_edit(
     id: &str,
     unsafe_to_edit: impl FnOnce(&str, &[u8]) -> Option<String>,
 ) -> Result<Start, Error> {
-    let access = api::open(id).await?;
+    let mut access = api::open(id).await?;
     if !access.may_edit {
         return Ok(Start::ViewOnly(access, "You don't have permission to edit files.".into()));
     }
     if let Some(who) = api::lock(id, &access.user).await? {
         return Ok(Start::ViewOnly(access, format!("{who} editing this document in another window.")));
     }
-    let instead = match api::download(id).await {
+    let opened = async {
+        // Someone may have saved right before the lock was free: this is the version the bytes are of.
+        access.version = api::version(id).await?;
+        api::download(id).await
+    };
+    let instead = match opened.await {
         Ok(bytes) => match unsafe_to_edit(&access.name, &bytes) {
             None => return Ok(Start::Edit(access, bytes)),
             Some(why) => Ok(Start::ViewOnly(access, why)),

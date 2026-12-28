@@ -33,6 +33,8 @@ export class Cloud {
   held = 0;
   /** How many answers to a save get lost: the file is stored, but the line is cut before the page hears of it. */
   loseAnswers = 0;
+  /** Bytes someone else saves right before the page gets its lock. */
+  savedBeforeLock = null;
   /** What a page did that TMA Cloud never allows; each test ends by looking here. */
   mistakes = [];
 
@@ -110,6 +112,11 @@ export class Cloud {
       return json(200, { released: true });
     }
     if (what === 'lock') {
+      if (this.savedBeforeLock) {
+        file.bytes = this.savedBeforeLock;
+        file.contentVersion += 1;
+        this.savedBeforeLock = null;
+      }
       if (!theirs) file.lock = { ...who, name: this.profile.name, until: Date.now() + LEASE };
       return json(200, { acquired: !theirs, lock: file.lock });
     }

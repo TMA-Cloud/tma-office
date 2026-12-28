@@ -90,6 +90,16 @@ test('the lock is kept while the page is open, and given back', async ({ page, c
   await expect.poll(() => file.lock).toBeNull();
 });
 
+test('a save right before the page got its lock is no conflict', async ({ page, cloud }) => {
+  cloud.savedBeforeLock = word.make('Theirs');
+  await open(page, cloud, word);
+  await word.change(page, 'Mine');
+  await save(page);
+  await expect.poll(() => cloud.saves.length).toBe(1);
+  expect(cloud.saves[0].baseVersion).toBe(2);
+  expect(word.has(cloud.saves[0].bytes, 'Theirs'), 'what they saved is still there').toBe(true);
+});
+
 test('someone who takes over the document is noticed before a save', async ({ page, cloud }) => {
   await open(page, cloud, word);
   cloud.takeOver('file');
