@@ -42,6 +42,7 @@ jobs:
       latest: ${{ steps.version.outputs.latest }}
       major: ${{ steps.version.outputs.major }}
       minor: ${{ steps.version.outputs.minor }}
+      notes: ${{ steps.version.outputs.notes }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,6 +81,12 @@ jobs:
             echo "::error::$(git rev-parse HEAD) is not on main"
             exit 1
           fi
+          # Without its first line, the version, which the release has as its name.
+          notes=$(tail -n +2 "changelog/$VERSION.md")
+          if ! grep -q '^- ' <<< "$notes"; then
+            echo "::error::changelog/$VERSION.md says nothing about this version"
+            exit 1
+          fi
           # The versions that are out, without pre-releases.
           released=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
             --jq '.[] | select(.draft | not) | .tag_name')
@@ -105,6 +112,7 @@ jobs:
             echo "latest=$(highest '')"
             echo "major=$(highest "$major\.")"
             echo "minor=$(highest "$major\.$minor\.")"
+            printf 'notes<<END_OF_NOTES\n%s\nEND_OF_NOTES\n' "$notes"
           } >> "$GITHUB_OUTPUT"
           echo "Tag: $TAG, Version: $VERSION"
 
@@ -275,17 +283,15 @@ jobs:
           target_commitish: ${{ needs.version.outputs.sha }}
           name: Release ${{ needs.version.outputs.tag }}
           body: |
-            ## Release ${{ needs.version.outputs.tag }}
+            ${{ needs.version.outputs.notes }}
 
-            ### Docker Image
+            ## Docker Image
             ```bash
             docker pull ${{ needs.version.outputs.image }}:${{ needs.version.outputs.version }}
             ```
             ${{ needs.version.outputs.latest == 'true' && '`latest` gives this release too.' || '`latest` still gives the newest full release.' }}
 
             TMA Cloud fetches it with `./update.sh`.
-          # The changes, from the titles of the merged pull requests.
-          generate_release_notes: true
           draft: false
           prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
           make_latest: ${{ needs.version.outputs.latest }}
