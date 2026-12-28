@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts an image as TMA Cloud's compose file does and checks that both pages come out of it whole.
+# Starts an image as TMA Cloud's compose file does and checks that every page comes out of it whole.
 set -euo pipefail
 
 image=${1:?usage: scripts/try-image.sh <image>}
@@ -21,21 +21,22 @@ for _ in $(seq 1 30); do
 done
 docker exec "$name" tma-office healthcheck || fail "its own health check does not pass"
 
-for page in edit view; do
-  html=$(curl -fsS "$base/office/word/$page/") || fail "no $page page"
+for page in word/edit word/view excel powerpoint pdf; do
+  html=$(curl -fsS "$base/office/$page/") || fail "no $page page"
   # What the page loads, packed, since the image holds no plain copy of the large files.
-  wasm=$(grep -oE "/office/word/$page/[A-Za-z0-9_-]+\.wasm" <<<"$html" | head -n1)
+  wasm=$(grep -oE "/office/$page/[A-Za-z0-9_-]+\.wasm" <<<"$html" | head -n1)
   [ -n "$wasm" ] || fail "the $page page loads no WebAssembly"
   for encoding in br gzip; do
     type=$(curl -fsS -o /dev/null -w '%{content_type}' -H "Accept-Encoding: $encoding" "$base$wasm") ||
       fail "no $encoding copy of $wasm"
     [ "$type" = application/wasm ] || fail "$wasm came as $type"
   done
-  headers=$(curl -fsSI "$base/office/word/$page/")
+  headers=$(curl -fsSI "$base/office/$page/")
   grep -qi "^content-security-policy: .*'sha256-" <<<"$headers" ||
     fail "the $page page has no security policy for its script"
 done
 
 curl -fsS -o /dev/null -H 'Accept-Encoding: gzip' "$base/office/fonts/arabic.ttf" || fail "no fonts"
 curl -fsS -o /dev/null -H 'Accept-Encoding: gzip' "$base/office/dictionaries/es.dic" || fail "no dictionaries"
-echo "✓ $image serves both pages"
+curl -fsS -o /dev/null "$base/office/pdf/models/text-detection.onnx" || fail "no models to read scanned pages with"
+echo "✓ $image serves every page"

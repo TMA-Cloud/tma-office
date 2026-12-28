@@ -8,7 +8,8 @@
 ARG RUST_VERSION=1
 ARG TRUNK_VERSION=0.22.1
 
-# The pages: WordCraft compiled to WebAssembly by trunk, with the fonts and dictionaries they fetch.
+# The pages: the ArtCraft editors compiled to WebAssembly by trunk, with the fonts, dictionaries and reading models
+# they fetch.
 FROM rust:${RUST_VERSION}-trixie AS pages
 ARG TRUNK_VERSION
 RUN rustup target add wasm32-unknown-unknown \
