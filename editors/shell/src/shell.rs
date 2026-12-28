@@ -254,7 +254,7 @@ impl<E: Editor> eframe::App for Shell<E> {
         // A document dropped here would take the place of the open one, under its name.
         raw.dropped_files.clear();
         let chosen = page::chosen_dark().map(|dark| if dark { egui::Theme::Dark } else { egui::Theme::Light });
-        self.theme.follow(chosen, &mut raw.events);
+        self.theme.follow(chosen, raw);
         if raw.events.iter().any(edits) {
             self.autosave.input(self.now());
         }

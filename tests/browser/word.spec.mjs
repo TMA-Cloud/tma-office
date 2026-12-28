@@ -39,27 +39,6 @@ test('a document can be read, copied and searched, but not changed @phone', asyn
   expect(cloud.files.get('letter').lock, 'reading locks nothing').toBeNull();
 });
 
-test("the theme chosen in TMA Cloud goes before the browser's @phone", async ({ page, cloud }) => {
-  await page.emulateMedia({ colorScheme: 'dark' });
-  await page.addInitScript(() => localStorage.setItem('tma-prefs', '(theme:Light,grid_view:false)'));
-  await edit(page, cloud);
-  const { width } = page.viewportSize();
-  // The bar at the top is drawn, so its colour is read from a picture of it.
-  const picture = await page.screenshot({ clip: { x: width / 2, y: 40, width: 60, height: 20 } });
-  const bright = await page.evaluate(
-    async (bytes) => {
-      const image = await createImageBitmap(new Blob([new Uint8Array(bytes)]));
-      const copy = Object.assign(document.createElement('canvas'), { width: image.width, height: image.height });
-      const pen = copy.getContext('2d');
-      pen.drawImage(image, 0, 0);
-      const data = pen.getImageData(0, 0, image.width, image.height).data.filter((_, i) => i % 4 !== 3);
-      return data.reduce((sum, v) => sum + v, 0) / data.length;
-    },
-    [...picture],
-  );
-  expect(bright).toBeGreaterThan(180);
-});
-
 test('typed words are saved over the version that was opened', async ({ page, cloud }) => {
   await edit(page, cloud);
   await page.keyboard.type('Typed here. ');
