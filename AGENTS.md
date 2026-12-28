@@ -91,9 +91,11 @@ into ours, and Dependabot leaves all of them alone: they have to move together. 
 
 ## Releases
 
-The Release workflow, started by hand or by a `vX.Y.Z` tag, builds the image, tries it, tags it and publishes the notes
-that GitHub writes from the pull requests. TMA Cloud's compose file uses `latest`. A change that a TMA Cloud release needs
-is released here first.
+CI builds the released pages of each editor side by side, without a cache, and tries them in the browsers and in an
+image. The Release workflow, started by hand or by a `vX.Y.Z` tag, waits for CI on its commit, puts those same pages in
+the image, tries it, tags it and publishes the notes that GitHub writes from the pull requests. GitHub keeps the pages
+for 14 days: to release an older commit, start CI on it again first. TMA Cloud's compose file uses `latest`. A change
+that a TMA Cloud release needs is released here first.
 
 ## Git
 

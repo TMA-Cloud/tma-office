@@ -1,8 +1,8 @@
 name: Release
 
-# The image is built and tried first. Only when that has passed, and CI has passed on the same
-# commit, does the last job tag the image and publish the release, so no image tag points at
-# untested code. TMA Cloud's compose file uses the tag "latest".
+# CI has to pass on the commit first. The image is made of the pages that run built and tried in the
+# browsers. Only when it works too does the last job tag it and publish the release, so no image tag
+# points at untested code. TMA Cloud's compose file uses the tag "latest".
 #
 # Start it by pushing a vX.Y.Z tag, or run it by hand: with no tag it releases the version
 # in Cargo.toml and creates that tag on the commit it built.
@@ -17,8 +17,9 @@ on:
         description: 'Tag to release (vX.Y.Z); leave empty to release the version in Cargo.toml'
         required: false
 
+# One at a time: each compares its version with the ones already out.
 concurrency:
-  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  group: release
   cancel-in-progress: false
 
 permissions:
@@ -38,12 +39,15 @@ jobs:
       image: ${{ steps.version.outputs.image }}
       prerelease: ${{ steps.version.outputs.prerelease }}
       sha: ${{ steps.version.outputs.sha }}
+      latest: ${{ steps.version.outputs.latest }}
+      major: ${{ steps.version.outputs.major }}
+      minor: ${{ steps.version.outputs.minor }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # A manual run without a tag releases the commit it was started on.
           ref: ${{ github.event.inputs.tag || github.sha }}
-          # The tags, to refuse a version that is already released.
+          # The tags, to refuse a version that is already released, and what is on main.
           fetch-depth: 0
           persist-credentials: false
 
@@ -53,6 +57,7 @@ jobs:
         # Inputs reach the script as variables, never pasted into its source.
         env:
           INPUT_TAG: ${{ github.event.inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           PKG_VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
@@ -71,6 +76,24 @@ jobs:
             echo "::error::$TAG is already released; raise the version in Cargo.toml first"
             exit 1
           fi
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::$(git rev-parse HEAD) is not on main"
+            exit 1
+          fi
+          # The versions that are out, without pre-releases.
+          released=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft | not) | .tag_name')
+          if grep -qxF "$TAG" <<< "$released"; then
+            echo "::error::$TAG is already released"
+            exit 1
+          fi
+          # A fix for an older version must not take a tag from a newer one.
+          highest() {
+            [[ "$TAG" != *-* ]] || { echo false; return; }
+            newest=$({ grep -E "^v$1" <<< "$released" | grep -v -- - || true; echo "$TAG"; } | sort -V | tail -n1)
+            [ "$newest" = "$TAG" ] && echo true || echo false
+          }
+          IFS=. read -r major minor _ <<< "$VERSION"
           {
             echo "tag=$TAG"
             # Every job builds this commit, since a new tag exists only once the release is out.
@@ -79,6 +102,9 @@ jobs:
             # Image names must be lowercase; the repository name is not.
             echo "image=$REGISTRY/$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
             echo "prerelease=$([[ "$TAG" == *-* ]] && echo true || echo false)"
+            echo "latest=$(highest '')"
+            echo "major=$(highest "$major\.")"
+            echo "minor=$(highest "$major\.$minor\.")"
           } >> "$GITHUB_OUTPUT"
           echo "Tag: $TAG, Version: $VERSION"
 
@@ -88,18 +114,22 @@ jobs:
     name: CI passed
     needs: version
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 140
     permissions:
       actions: read
+    outputs:
+      run: ${{ steps.ci.outputs.run }}
     steps:
       - name: Wait for CI on this commit
+        id: ci
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ needs.version.outputs.sha }}
         run: |
-          for attempt in $(seq 1 140); do
+          for attempt in $(seq 1 130); do
             run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&per_page=20" \
-              --jq '.workflow_runs | sort_by(.created_at) | last | select(. != null) | "\(.status) \(.conclusion) \(.html_url)"')
+              --jq '[.workflow_runs[] | select(.event != "pull_request")] | sort_by(.created_at) | last | select(. != null)
+                | "\(.status) \(.conclusion) \(.id) \(.html_url)"')
             if [ -z "$run" ]; then
               # A push starts CI at once; a commit it never saw cannot be released.
               if [ "$attempt" -ge 3 ]; then
@@ -107,25 +137,29 @@ jobs:
                 exit 1
               fi
             else
-              read -r status conclusion url <<< "$run"
+              read -r status conclusion id url <<< "$run"
               echo "CI is $status ($conclusion): $url"
               if [ "$status" = completed ]; then
-                [ "$conclusion" = success ] && exit 0
+                if [ "$conclusion" = success ]; then
+                  echo "run=$id" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
                 echo "::error::CI did not pass on this commit ($conclusion): $url"
                 exit 1
               fi
             fi
             sleep 60
           done
-          echo "::error::CI on this commit did not finish within 140 minutes"
+          echo "::error::CI on this commit did not finish within 130 minutes"
           exit 1
 
   docker:
     name: Docker image
-    needs: version
+    needs: [version, ci]
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 30
     permissions:
+      actions: read
       contents: read
       packages: write
     outputs:
@@ -151,13 +185,19 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ needs.version.outputs.image }}
+          tags: type=semver,pattern={{version}},value=${{ needs.version.outputs.tag }}
+          # Not the commit the workflow was started on, which may be a later one.
+          labels: org.opencontainers.image.revision=${{ needs.version.outputs.sha }}
 
-      # Fonts and dictionaries; the build checks each file's SHA-256.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # GitHub keeps them for 14 days; for an older commit, start CI on it again first.
+      - name: Get the pages CI has tried
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: target/data
-          key: data-${{ hashFiles('xtask/downloads.tsv') }}
-          restore-keys: data-
+          run-id: ${{ needs.ci.outputs.run }}
+          github-token: ${{ github.token }}
+          pattern: pages-*
+          path: dist
+          merge-multiple: true
 
       # Pushed by digest only: nobody pulls it until the publish job gives it tags.
       - name: Build and push the image
@@ -166,6 +206,8 @@ jobs:
         with:
           context: .
           file: ./Dockerfile
+          build-contexts: |
+            pages=dist
           labels: ${{ steps.meta.outputs.labels }}
           outputs: type=image,name=${{ needs.version.outputs.image }},push-by-digest=true,name-canonical=true,push=true
           build-args: |
@@ -175,7 +217,12 @@ jobs:
       - name: Try the image
         env:
           IMAGE: ${{ needs.version.outputs.image }}@${{ steps.build.outputs.digest }}
-        run: scripts/try-image.sh "$IMAGE"
+          EXPECTED: ${{ needs.version.outputs.version }} ${{ needs.version.outputs.sha }}
+        run: |
+          scripts/try-image.sh "$IMAGE"
+          name=org.opencontainers.image
+          labels=$(docker inspect -f "{{index .Config.Labels \"$name.version\"}} {{index .Config.Labels \"$name.revision\"}}" "$IMAGE")
+          [ "$labels" = "$EXPECTED" ] || { echo "::error::The image says it is $labels"; exit 1; }
 
   publish:
     name: Publish release
@@ -196,7 +243,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # 1.4.2 also gets 1.4, 1 and latest; a pre-release (1.5.0-rc.1) only its own tag.
+      # 1.4.2 also gets 1.4, 1 and latest, each unless a newer version has it; a pre-release (1.5.0-rc.1) only its
+      # own tag.
       - name: Image tags
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
@@ -205,9 +253,9 @@ jobs:
           flavor: latest=false
           tags: |
             type=semver,pattern={{version}},value=${{ needs.version.outputs.tag }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ needs.version.outputs.tag }}
-            type=semver,pattern={{major}},value=${{ needs.version.outputs.tag }}
-            type=raw,value=latest,enable=${{ needs.version.outputs.prerelease == 'false' }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ needs.version.outputs.tag }},enable=${{ needs.version.outputs.minor }}
+            type=semver,pattern={{major}},value=${{ needs.version.outputs.tag }},enable=${{ needs.version.outputs.major }}
+            type=raw,value=latest,enable=${{ needs.version.outputs.latest }}
 
       - name: Tag the image
         env:
@@ -233,12 +281,13 @@ jobs:
             ```bash
             docker pull ${{ needs.version.outputs.image }}:${{ needs.version.outputs.version }}
             ```
-            ${{ needs.version.outputs.prerelease == 'true' && 'This is a pre-release: `latest` still gives the last full release.' || '`latest` gives this release too.' }}
+            ${{ needs.version.outputs.latest == 'true' && '`latest` gives this release too.' || '`latest` still gives the newest full release.' }}
 
             TMA Cloud fetches it with `./update.sh`.
           # The changes, from the titles of the merged pull requests.
           generate_release_notes: true
           draft: false
           prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
+          make_latest: ${{ needs.version.outputs.latest }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
