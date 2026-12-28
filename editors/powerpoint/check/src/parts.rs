@@ -45,6 +45,11 @@ pub fn read(bytes: &[u8]) -> Result<Contents, String> {
     let mut contents = Contents::read(&package, &POWERPOINT)?;
     for (name, xml) in package.parts().filter(|(name, _)| name.ends_with(".xml")) {
         match package.kind(name) {
+            "officeDocument" => elements(xml, |element| {
+                if element.local_name().as_ref() == "modifyVerifier" {
+                    contents.add("the password against changes", 1);
+                }
+            })?,
             "slide" => transitions(xml, &mut contents)?,
             "notesSlide" => {
                 contents.read_story(without_page_numbers(&String::from_utf8_lossy(xml)).as_bytes(), &NOTES)?;

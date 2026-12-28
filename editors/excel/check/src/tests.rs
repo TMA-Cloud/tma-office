@@ -6,14 +6,18 @@ const SHEET: &str = r#"<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v>
 <c r="C1"><f>B1*2</f><v>4</v></c></row></sheetData><scenarios><scenario name="Best"/></scenarios>
 <mergeCells><mergeCell ref="D1:E1"/></mergeCells><drawing r:id="r1"/></worksheet>"#;
 
-const FULL: [(&str, &str); 12] = [
+const WORKBOOK: &str = r#"<workbook><workbookProtection lockStructure="1"/><sheets><sheet name="Costs" sheetId="1" rel:id="r1"/></sheets>
+<customWorkbookViews><customWorkbookView name="Mine"/></customWorkbookViews></workbook>"#;
+const FULL: [(&str, &str); 13] = [
     ("_rels/.rels", r#"<R><Relationship Id="r1" Type="x/officeDocument" Target="xl/workbook.xml"/></R>"#),
-    ("xl/workbook.xml", r#"<workbook><sheets><sheet name="Costs" sheetId="1" rel:id="r1"/></sheets></workbook>"#),
+    ("xl/workbook.xml", WORKBOOK),
     (
         "xl/_rels/workbook.xml.rels",
         r#"<R><Relationship Id="r1" Type="x/worksheet" Target="worksheets/sheet1.xml"/>
-        <Relationship Id="r2" Type="x/sharedStrings" Target="sharedStrings.xml"/></R>"#,
+        <Relationship Id="r2" Type="x/sharedStrings" Target="sharedStrings.xml"/>
+        <Relationship Id="r3" Type="x/styles" Target="styles.xml"/></R>"#,
     ),
+    ("xl/styles.xml", "<styleSheet><fills><fill><gradientFill/></fill></fills></styleSheet>"),
     ("xl/sharedStrings.xml", r#"<sst><si><r><t>Net </t></r><r><rPr><b/></rPr><t>total</t></r></si></sst>"#),
     ("xl/worksheets/sheet1.xml", SHEET),
     (
@@ -38,6 +42,9 @@ fn each_thing_a_save_drops_is_named() {
     let before = zipped(&FULL).unwrap();
     assert_eq!(compare(&before, || Ok(before.clone())), Ok(()));
     for (part, gone, lost) in [
+        ("xl/workbook.xml", r#" lockStructure="1""#, "the workbook protection"),
+        ("xl/workbook.xml", r#"<customWorkbookView name="Mine"/>"#, "a custom view"),
+        ("xl/styles.xml", "<gradientFill/>", "a gradient fill"),
         ("xl/worksheets/sheet1.xml", r#"<c r="B1"><v>2</v></c>"#, "a value"),
         ("xl/worksheets/sheet1.xml", "<f>B1*2</f>", "a formula"),
         ("xl/worksheets/sheet1.xml", r#"<scenario name="Best"/>"#, "a What-If scenario"),

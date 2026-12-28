@@ -8,7 +8,7 @@ const SLIDE: &str = r#"<p:sld><p:sp><a:t>Plan</a:t></p:sp><p:pic><a:blip r:embed
 
 const FULL: [(&str, &str); 9] = [
     ("_rels/.rels", r#"<R><Relationship Id="r1" Type="x/officeDocument" Target="ppt/presentation.xml"/></R>"#),
-    ("ppt/presentation.xml", "<p:presentation/>"),
+    ("ppt/presentation.xml", "<p:presentation><p:modifyVerifier/></p:presentation>"),
     ("ppt/_rels/presentation.xml.rels", r#"<R><Relationship Id="r1" Type="x/slide" Target="slides/slide1.xml"/></R>"#),
     ("ppt/slides/slide1.xml", SLIDE),
     (
@@ -29,6 +29,7 @@ fn each_thing_a_save_drops_is_named() {
     let before = zipped(&FULL).unwrap();
     assert_eq!(compare(&before, || Ok(before.clone())), Ok(()));
     for (part, gone, lost) in [
+        ("ppt/presentation.xml", "<p:modifyVerifier/>", "the password against changes"),
         ("ppt/slides/slide1.xml", "Plan", "some text"),
         ("ppt/slides/slide1.xml", "<a:tbl/>", "a table"),
         ("ppt/slides/slide1.xml", r#"<p:graphicFrame r:id="r2"/>"#, "a chart"),

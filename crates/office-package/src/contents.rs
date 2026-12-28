@@ -30,6 +30,8 @@ pub struct Contents {
     letters: BTreeMap<char, usize>,
     counts: BTreeMap<&'static str, usize>,
     media: BTreeSet<Vec<u8>>,
+    /// Whether someone signed it, which holds for the file only as it is.
+    signed: bool,
 }
 
 impl Contents {
@@ -40,6 +42,7 @@ impl Contents {
         }
         for (name, data) in package.parts() {
             let kind = package.kind(name);
+            out.signed |= kind == "signature";
             if MEDIA.contains(&kind) {
                 out.media.insert(data.to_vec());
             }
@@ -101,6 +104,10 @@ impl Contents {
     /// What this package has and `after` doesn't, in words, each once.
     pub fn missing_from(&self, after: &Self) -> Vec<String> {
         let mut lost = BTreeSet::new();
+        // Also when the save has it still: it no longer fits.
+        if self.signed {
+            lost.insert("the digital signature");
+        }
         if self.letters.iter().any(|(c, n)| after.letters.get(c).copied().unwrap_or(0) < *n) {
             lost.insert("some text");
         }
@@ -139,6 +146,27 @@ mod tests {
         let after = read("<d><w:t>a</w:t></d>");
         assert_eq!(before.missing_from(&after), ["a table", "some text"]);
         assert!(after.missing_from(&before).is_empty());
+    }
+
+    #[test]
+    fn any_save_breaks_a_signature() {
+        let rels =
+            |kind: &str, target: &str| format!(r#"<R><Relationship Id="r1" Type="x/{kind}" Target="{target}"/></R>"#);
+        let root = r#"<R><Relationship Id="r1" Type="x/officeDocument" Target="a.xml"/><Relationship Id="r2" Type="x/origin" Target="sig/origin.sigs"/></R>"#;
+        let signature = rels("signature", "one.xml");
+        let parts = [
+            ("_rels/.rels", root),
+            ("a.xml", "<a/>"),
+            ("sig/origin.sigs", ""),
+            ("sig/_rels/origin.sigs.rels", &signature),
+            ("sig/one.xml", "<Signature/>"),
+        ];
+        let read = |parts: &[(&str, &str)]| {
+            Contents::read(&Package::read(&crate::testing::zipped(parts).unwrap()).unwrap(), &LOOK).unwrap()
+        };
+        let signed = read(&parts);
+        assert_eq!(signed.missing_from(&signed), ["the digital signature"]);
+        assert!(read(&parts[..2]).missing_from(&signed).is_empty());
     }
 
     #[test]

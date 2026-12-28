@@ -3,7 +3,7 @@
 mod cells;
 mod runs;
 
-use office_package::{BytesStart, Contents, Look, Package};
+use office_package::{BytesStart, Contents, Look, Package, attribute, elements};
 
 use cells::Cells;
 
@@ -57,6 +57,18 @@ fn named(element: &BytesStart<'_>) -> Option<&'static str> {
     COUNTED.iter().find(|(n, _)| *n == name.as_ref()).map(|(_, what)| *what)
 }
 
+/// What belongs to the workbook or its styles rather than to a sheet.
+fn of_the_whole(element: &BytesStart<'_>) -> Option<&'static str> {
+    // Some programs write one that locks nothing.
+    let locks = |key| attribute(element, key).is_some_and(|on| on == "1" || on == "true");
+    match element.local_name().as_ref() {
+        "workbookProtection" if locks("lockStructure") || locks("lockWindows") => Some("the workbook protection"),
+        "customWorkbookView" => Some("a custom view"),
+        "gradientFill" => Some("a gradient fill"),
+        _ => None,
+    }
+}
+
 pub struct Workbook {
     contents: Contents,
     cells: Cells,
@@ -65,6 +77,13 @@ pub struct Workbook {
 pub fn read(bytes: &[u8]) -> Result<Workbook, String> {
     let package = Package::read(bytes)?;
     let mut contents = Contents::read(&package, &EXCEL)?;
+    for xml in [package.of_kind("officeDocument"), package.of_kind("styles")].into_iter().flatten() {
+        elements(xml, |element| {
+            if let Some(what) = of_the_whole(element) {
+                contents.add(what, 1);
+            }
+        })?;
+    }
     let cells = cells::read(&package, &mut contents)?;
     Ok(Workbook { contents, cells })
 }
