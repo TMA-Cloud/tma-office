@@ -13,3 +13,6 @@ workspace = true
 tma-host = { path = "../tma-host" }
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 log = { workspace = true }
+
+[dev-dependencies]
+ttf-parser = "0.25"
