@@ -47,3 +47,10 @@ export function textOf(file) {
   const paragraphs = document.split('</w:p>').slice(0, -1);
   return paragraphs.map((p) => [...p.matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((m) => m[1]).join(''));
 }
+
+/** The bold text of a saved document. */
+export function boldOf(file) {
+  const runs = unzip(file, 'word/document.xml').toString('utf8').split('</w:r>');
+  const bold = runs.filter((r) => /<w:b(?: w:val="(?:1|true|on)")?\/>/.test(r.slice(r.lastIndexOf('<w:r>'))));
+  return bold.map((r) => /<w:t(?: [^>]*)?>([^<]*)<\/w:t>/.exec(r)?.[1] ?? '').join('');
+}
