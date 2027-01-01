@@ -18,14 +18,14 @@ word-fonts = { path = "fonts" }
 word-spelling = { path = "spelling" }
 
 # WordCraft, all at one commit. To update: change every `rev`, copy its [patch.crates-io] again, run the tests.
-wordcraft-doc = { git = "https://github.com/storytold/wordcraft", rev = "27e60b50c7011196d63794f72514d04bb61981da" }
-wordcraft-docx = { git = "https://github.com/storytold/wordcraft", rev = "27e60b50c7011196d63794f72514d04bb61981da" }
-wordcraft-docbin = { git = "https://github.com/storytold/wordcraft", rev = "27e60b50c7011196d63794f72514d04bb61981da" }
-wordcraft-fonts = { git = "https://github.com/storytold/wordcraft", rev = "27e60b50c7011196d63794f72514d04bb61981da" }
-wordcraft-layout = { git = "https://github.com/storytold/wordcraft", rev = "27e60b50c7011196d63794f72514d04bb61981da" }
-wordcraft-render = { git = "https://github.com/storytold/wordcraft", rev = "27e60b50c7011196d63794f72514d04bb61981da" }
-wordcraft-engine = { git = "https://github.com/storytold/wordcraft", rev = "27e60b50c7011196d63794f72514d04bb61981da" }
-wordcraft-ui-egui = { git = "https://github.com/storytold/wordcraft", rev = "27e60b50c7011196d63794f72514d04bb61981da" }
+wordcraft-doc = { git = "https://github.com/storytold/wordcraft", rev = "fe0abc2444c1a852357e7601a5fd8035bdce8dd1" }
+wordcraft-docx = { git = "https://github.com/storytold/wordcraft", rev = "fe0abc2444c1a852357e7601a5fd8035bdce8dd1" }
+wordcraft-docbin = { git = "https://github.com/storytold/wordcraft", rev = "fe0abc2444c1a852357e7601a5fd8035bdce8dd1" }
+wordcraft-fonts = { git = "https://github.com/storytold/wordcraft", rev = "fe0abc2444c1a852357e7601a5fd8035bdce8dd1" }
+wordcraft-layout = { git = "https://github.com/storytold/wordcraft", rev = "fe0abc2444c1a852357e7601a5fd8035bdce8dd1" }
+wordcraft-render = { git = "https://github.com/storytold/wordcraft", rev = "fe0abc2444c1a852357e7601a5fd8035bdce8dd1" }
+wordcraft-engine = { git = "https://github.com/storytold/wordcraft", rev = "fe0abc2444c1a852357e7601a5fd8035bdce8dd1" }
+wordcraft-ui-egui = { git = "https://github.com/storytold/wordcraft", rev = "fe0abc2444c1a852357e7601a5fd8035bdce8dd1" }
 # The commit WordCraft itself names.
 craft = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", default-features = false }
 craft-doc-binary = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }
