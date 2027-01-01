@@ -4,9 +4,9 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 publish = false
+# Each editor builds this crate with its own egui; Word's workspace is the one that lints and tests it.
+workspace = "../word"
 description = "What the editor pages share around an ArtCraft editor: saving by itself, view-only, names and theme"
-
-# No workspace holds this crate: each editor builds it with its own egui.
 
 [lints.rust]
 unsafe_code = "forbid"
@@ -18,8 +18,6 @@ expect_used = "deny"
 panic = "deny"
 
 [dependencies]
-office-fonts = { path = "../../crates/office-fonts" }
-tma-host = { path = "../../crates/tma-host" }
 egui = "0.37"
 # Its feature lets egui draw emoji in colour.
 epaint = { version = "0.37", default-features = false, features = ["color_fonts"] }
@@ -27,6 +25,8 @@ log = "0.4"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 eframe = { version = "0.37", default-features = false }
+office-fonts = { path = "../../crates/office-fonts" }
+tma-host = { path = "../../crates/tma-host" }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["BeforeUnloadEvent", "Document", "Element", "HtmlCanvasElement", "Window"] }

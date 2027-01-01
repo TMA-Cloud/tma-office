@@ -17,8 +17,11 @@ fn regular(bytes: Vec<u8>) -> FontData {
     font
 }
 
+/// A font's name and its data.
+type Named = (&'static str, Arc<FontData>);
+
 #[derive(Clone, Default)]
-pub struct InterfaceFonts(Rc<RefCell<Vec<(&'static str, Arc<FontData>)>>>);
+pub struct InterfaceFonts(Rc<RefCell<Vec<Named>>>);
 
 impl InterfaceFonts {
     pub fn add(&self, fonts: impl IntoIterator<Item = Font>) {

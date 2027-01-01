@@ -48,8 +48,9 @@ are used as in RFC 2119; when you depart from a SHOULD, say so and why.
 - **Hardcoded on purpose.** Port 3200, `/office/` and the API's paths are fixed here and in TMA Cloud. There are no
   settings; a change to one of them changes both repositories, tma-office first.
 - **Each editor is a Cargo workspace of its own** (`editors/<name>/`, with its own `Cargo.lock`), because each names its
-  own commits of craft-libs and egui and those can't be mixed. `editors/shell` holds what needs only egui; a file in
-  `editors/shared/` needs the editor's own types, so each editor compiles it with `#[path]`.
+  own commits of craft-libs and egui and those can't be mixed. `editors/shell` holds what needs only egui, and is linted
+  and tested with Word; a file in `editors/shared/` needs the editor's own types, so each editor compiles it with
+  `#[path]`.
 - **The editors have no view-only mode.** `editors/shell` takes back a change to a document that may only be read
   (`Editor::revert`), and the store refuses to save over it. Only Word has a page without an editor in it.
 - **TMA Cloud's API is the contract.** Only `crates/tma-host` calls it. A newer tma-office can meet an older TMA Cloud
