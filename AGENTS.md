@@ -59,6 +59,12 @@ are used as in RFC 2119; when you depart from a SHOULD, say so and why.
 - **What a page fetches is asked for.** Fonts and dictionaries come from `/office/` when a document needs them, never
   from another site: the security policy allows only TMA Cloud's own address.
 - **The security policy is made in `apps/server/src/pages.rs`.** TMA Cloud passes it on as it is.
+- **The keyboard is shared with the browser.** `Editor::SHORTCUTS` names the letters an editor has a shortcut for with
+  Ctrl or Cmd; `editors/shell/src/keys.rs` keeps those from the browser, which would open its own search or bookmarks.
+- **An editor doesn't know that it is on a Mac.** ArtCraft looks for one when building, and a page is built once for
+  every computer. So `keys.rs` leaves Option to typing there, as the editor would take it for Alt.
+- **Keys wait their turn.** A shortcut runs a frame after it is pressed. `editors/shell/src/turns.rs` holds back what was
+  typed behind it, or quick typing would change the wrong letters.
 - **Downloads are pinned.** `xtask/downloads.tsv` names each file by commit and SHA-256. A new one needs its licence file
   beside it and a line in `THIRD-PARTY.md`.
 - **Every byte of a page is downloaded.** Check the size of a page before and after adding a dependency.
@@ -75,7 +81,7 @@ into ours, and Dependabot leaves all of them alone: they have to move together. 
 1. Set its new commit in every `rev` in `editors/<name>/Cargo.toml`, and craft-libs' to the one its own `Cargo.toml` names.
 2. Copy its `[patch.crates-io]` table over ours, with full addresses.
 3. Compare its web start-up (`apps/<editor>-web/`) with our `editor.rs`. For PdfCraft, also its OCR worker and the models
-   it asks for with `editors/pdf/ocr` and `xtask/downloads.tsv`.
+   it asks for with `editors/pdf/ocr` and `xtask/downloads.tsv`. Compare its shortcuts with `Editor::SHORTCUTS`.
 4. `cargo xtask check <name>`, then, except for PDF, `cargo run -p <name>-check --example sweep -- <folder of files>` in
    `editors/<name>`: no file may lose more than before.
 5. Build the page, compare its size, and edit and save a document in each browser.
@@ -92,6 +98,10 @@ into ours, and Dependabot leaves all of them alone: they have to move together. 
 | Image                | `docker build -t tma-office .`                                                              |
 | Dependencies, pages  | `cargo deny check`, and with `--manifest-path editors/<name>/Cargo.toml` for each editor    |
 | Dependencies, server | `cargo deny --manifest-path apps/server/Cargo.toml --target x86_64-unknown-linux-gnu check` |
+
+What the browser or the system does with a key shows only with real key presses: Playwright gives its keys to the page
+alone. Its browsers also name a system of their own, whatever they run on: WebKit a Mac, Chromium and Firefox Windows. A
+test that depends on it says which with `runsOn` from `tests/browser/page.mjs`.
 
 ## Releases
 

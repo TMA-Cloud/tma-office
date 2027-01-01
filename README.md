@@ -28,7 +28,7 @@ saved from it has the results of its formulas, not the formulas.
 | `editors/powerpoint` | The page for presentations                                                                       |
 | `editors/pdf`        | The page for PDFs, and the worker that reads scanned pages (OCR)                                 |
 | `editors/*/check`    | Saves a document once in memory before editing; what would be lost makes it view-only            |
-| `editors/shell`      | Around every editor: saving, AutoSave, view-only, names and fonts                                |
+| `editors/shell`      | Around every editor: saving, AutoSave, view-only, names, keys and fonts                          |
 | `editors/shared`     | Source files that each editor compiles as its own                                                |
 | `apps/server`        | `tma-office`, the server that hands out the pages on port 3200                                   |
 | `crates/tma-host`    | Shared by all pages: TMA Cloud's file API, the edit lock, notices, colours                       |
