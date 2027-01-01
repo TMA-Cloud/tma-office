@@ -6387,7 +6387,7 @@ dependencies = [
 
 [[package]]
 name = "office-fonts"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "futures-util",
  "log",
@@ -9468,7 +9468,7 @@ dependencies = [
 
 [[package]]
 name = "tma-host"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "js-sys",
  "log",
