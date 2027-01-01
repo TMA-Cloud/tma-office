@@ -64,8 +64,6 @@ fn build(ctx: &egui::Context, access: Access, bytes: &[u8], fonts: Vec<Font>) ->
     app.start_for_host()?;
     app.open_from_host(Some(&access.name), bytes);
     let doc = app.session.active_mut().ok_or("the presentation didn't open")?;
-    powerpoint_check::keep_box_sizes(Arc::make_mut(&mut doc.doc));
-    doc.saved_doc = doc.doc.clone();
     let (ours, name) = (doc.uid, access.name);
     let path = if powerpoint_check::is_presentation(&name) {
         name.clone()
