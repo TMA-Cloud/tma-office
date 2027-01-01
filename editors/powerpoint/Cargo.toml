@@ -16,10 +16,10 @@ powerpoint-check = { path = "check" }
 tma-host = { path = "../../crates/tma-host" }
 
 # DeckCraft, all at one commit. To update: change every `rev`, copy its [patch.crates-io] again, run the tests.
-deckcraft-engine = { git = "https://github.com/storytold/deckcraft", rev = "4a677dae1687c80a374ce81c0688d859426a2162" }
-deckcraft-fonts = { git = "https://github.com/storytold/deckcraft", rev = "4a677dae1687c80a374ce81c0688d859426a2162" }
-deckcraft-model = { git = "https://github.com/storytold/deckcraft", rev = "4a677dae1687c80a374ce81c0688d859426a2162" }
-deckcraft-ui-egui = { git = "https://github.com/storytold/deckcraft", rev = "4a677dae1687c80a374ce81c0688d859426a2162" }
+deckcraft-engine = { git = "https://github.com/storytold/deckcraft", rev = "5cd454d0aa28015be27d60e14a7d46a175baa430" }
+deckcraft-fonts = { git = "https://github.com/storytold/deckcraft", rev = "5cd454d0aa28015be27d60e14a7d46a175baa430" }
+deckcraft-model = { git = "https://github.com/storytold/deckcraft", rev = "5cd454d0aa28015be27d60e14a7d46a175baa430" }
+deckcraft-ui-egui = { git = "https://github.com/storytold/deckcraft", rev = "5cd454d0aa28015be27d60e14a7d46a175baa430" }
 # The commit DeckCraft itself names.
 craft = { git = "https://github.com/storytold/craft-libs", rev = "c7f3ca30aba60683533097983e3a3a18eace6348", default-features = false }
 egui = "0.37"
