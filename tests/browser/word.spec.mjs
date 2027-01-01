@@ -139,6 +139,38 @@ test('a shortcut acts before the keys pressed after it', async ({ page, cloud })
   expect(boldOf(cloud.saves.at(-1).bytes)).toBe('strong');
 });
 
+test('so does one with Alt or an F-key', async ({ page, cloud }) => {
+  await edit(page, cloud);
+  await inOneFrame(page, async () => {
+    // Alt+X turns the code before it into its character, and F8 selects the word.
+    await page.keyboard.type(' 2014');
+    await page.keyboard.press('Alt+x');
+    await page.keyboard.type(' one two');
+    await page.keyboard.press('Alt+Backspace');
+    await page.keyboard.type('six');
+    await page.keyboard.press('F8');
+    await page.keyboard.type('ten');
+  });
+  await save(page);
+  await expect.poll(() => lastText(cloud)).toContain('— one ten');
+});
+
+test('what is typed after Alt+Q goes to the search box', async ({ page, cloud }) => {
+  await noAutosave(page);
+  await edit(page, cloud);
+  await inOneFrame(page, async () => {
+    await page.keyboard.press('Alt+q');
+    await page.keyboard.type('bold');
+  });
+  await page.keyboard.press('Enter');
+  await drawn(page);
+  await page.keyboard.type('strong');
+  await drawn(page);
+  await save(page);
+  await expect.poll(() => cloud.saves.length).toBe(1);
+  expect(boldOf(cloud.saves[0].bytes)).toBe('strong');
+});
+
 test('copied and cut words keep their formatting', async ({ page, context, browserName, cloud }) => {
   // Only Chromium lets a test read the clipboard.
   test.skip(browserName !== 'chromium', 'the clipboard can only be read in Chromium');
