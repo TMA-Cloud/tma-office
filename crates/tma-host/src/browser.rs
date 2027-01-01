@@ -109,23 +109,26 @@ pub fn open_link(url: &str) {
     }
 }
 
-/// Puts a text with its formatting on the clipboard, at once: browsers allow it only right after a key or
-/// click.
+/// Starts putting a text on the clipboard, with its formatting where it has some. Browsers allow it only right
+/// after a key or click. An error means nothing was started; the promise tells how it ended.
+pub fn write_clipboard(html: Option<&str>, text: &str) -> Result<js_sys::Promise, JsValue> {
+    let clipboard = web_sys::window().ok_or("no window")?.navigator().clipboard();
+    // Browsers offer it only over https and on this computer.
+    if clipboard.is_undefined() {
+        return Err("the page has no clipboard".into());
+    }
+    let Some(html) = html else { return Ok(clipboard.write_text(text)) };
+    let kinds = js_sys::Object::new();
+    for (kind, data) in [("text/html", html), ("text/plain", text)] {
+        js_sys::Reflect::set(&kinds, &kind.into(), &page::typed_blob(data.as_bytes(), kind)?.into())?;
+    }
+    let item = web_sys::ClipboardItem::new_with_record_from_str_to_blob_promise(&kinds)?;
+    Ok(clipboard.write(&js_sys::Array::of1(&item)))
+}
+
+/// Puts a text with its formatting on the clipboard, at once.
 pub fn copy_html(html: &str, text: &str) -> Result<(), String> {
-    let copy = || -> Result<js_sys::Promise, JsValue> {
-        let clipboard = web_sys::window().ok_or("no window")?.navigator().clipboard();
-        // Browsers offer it only over https and on this computer.
-        if clipboard.is_undefined() {
-            return Err("the page has no clipboard".into());
-        }
-        let kinds = js_sys::Object::new();
-        for (kind, data) in [("text/html", html), ("text/plain", text)] {
-            js_sys::Reflect::set(&kinds, &kind.into(), &page::typed_blob(data.as_bytes(), kind)?.into())?;
-        }
-        let item = web_sys::ClipboardItem::new_with_record_from_str_to_blob_promise(&kinds)?;
-        Ok(clipboard.write(&js_sys::Array::of1(&item)))
-    };
-    let written = copy().map_err(|e| format!("{e:?}"))?;
+    let written = write_clipboard(Some(html), text).map_err(|e| format!("{e:?}"))?;
     wasm_bindgen_futures::spawn_local(async move {
         if let Err(e) = JsFuture::from(written).await {
             log::warn!("nothing was copied: {e:?}");
