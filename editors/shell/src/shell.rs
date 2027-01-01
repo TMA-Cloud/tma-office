@@ -9,6 +9,7 @@ use tma_host::page::{self, Tone};
 use tma_host::store::{self, Format};
 use wasm_bindgen::JsCast as _;
 
+use crate::keys::{HeldWithCmd, Press};
 use crate::theme::CloudTheme;
 use crate::turns::Turns;
 
@@ -17,6 +18,9 @@ const AUTOSAVE: &str = "autosave";
 
 /// One ArtCraft editor with the document from TMA Cloud open in it.
 pub trait Editor: 'static {
+    /// The letters it has a shortcut for with Ctrl or Cmd that a browser has one for too.
+    const SHORTCUTS: &'static str;
+
     /// The name the editor has for TMA Cloud's document, while that one is in front.
     fn in_front(&mut self) -> Option<String>;
     /// Whether the save it just made is of TMA Cloud's document. Asked when the editor has shown that one.
@@ -104,6 +108,7 @@ async fn start<E: Editor>(
         let name = document.access.name.clone();
         store::begin(document.access, document.format, document.view_only, waker(&cc.egui_ctx));
         let editor = build(cc)?;
+        share_keys(cc.egui_ctx.os().is_mac(), E::SHORTCUTS);
         let on = !editor.has_switch() || page::setting(AUTOSAVE).as_deref() != Some("off");
         Ok(Box::new(Shell {
             editor,
@@ -114,6 +119,7 @@ async fn start<E: Editor>(
             ctx: cc.egui_ctx.clone(),
             started: web_time::Instant::now(),
             theme: CloudTheme::default(),
+            held: HeldWithCmd::default(),
             turns: Turns::default(),
         }) as Box<dyn eframe::App>)
     };
@@ -163,6 +169,27 @@ fn ask_before_leaving(dirty: Rc<Cell<bool>>) {
     });
 }
 
+/// Hears every key before the editor and the browser do. `letters` are the editor's [`Editor::SHORTCUTS`].
+fn share_keys(mac: bool, letters: &'static str) {
+    page::before("keydown", move |event| {
+        let Some(event) = event.dyn_ref::<web_sys::KeyboardEvent>() else { return };
+        let target = event.target().and_then(|t| t.dyn_into::<web_sys::Element>().ok());
+        if !target.is_some_and(|t| t.matches("#editor, #editor + input").unwrap_or(false)) {
+            return;
+        }
+        let (key, code) = (event.key(), event.code());
+        let command = event.ctrl_key() || event.meta_key();
+        let press = Press { key: &key, code: &code, command, option: event.alt_key(), shift: event.shift_key() };
+        if press.is_only_ours(letters) {
+            event.prevent_default();
+        }
+        if mac && press.types_with_option() {
+            // The letter itself still comes, as text.
+            event.stop_propagation();
+        }
+    });
+}
+
 struct Shell<E> {
     editor: E,
     dirty: Rc<Cell<bool>>,
@@ -174,6 +201,7 @@ struct Shell<E> {
     ctx: egui::Context,
     started: web_time::Instant,
     theme: CloudTheme,
+    held: HeldWithCmd,
     turns: Turns,
 }
 
@@ -319,6 +347,9 @@ impl<E: Editor> eframe::App for Shell<E> {
         raw.dropped_files.clear();
         let chosen = page::chosen_dark().map(|dark| if dark { egui::Theme::Dark } else { egui::Theme::Light });
         self.theme.follow(chosen, raw);
+        if ctx.os().is_mac() {
+            self.held.let_go(&mut raw.events);
+        }
         self.turns.take_one(&mut raw.events);
         if raw.events.iter().any(edits) {
             self.autosave.input(self.now());

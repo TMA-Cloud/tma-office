@@ -142,6 +142,14 @@ pub fn on_window(event: &str, run: impl FnMut(web_sys::Event) + 'static) {
     listen(&window, event, run);
 }
 
+/// Listens on the window for the page's life, before anything on the page hears the event.
+pub fn before(event: &str, run: impl FnMut(web_sys::Event) + 'static) {
+    let Some(window) = web_sys::window() else { return };
+    let handler = Closure::<dyn FnMut(web_sys::Event)>::new(run);
+    let _ = window.add_event_listener_with_callback_and_bool(event, handler.as_ref().unchecked_ref(), true);
+    handler.forget();
+}
+
 pub fn listen(target: &web_sys::EventTarget, event: &str, run: impl FnMut(web_sys::Event) + 'static) {
     let handler = Closure::<dyn FnMut(web_sys::Event)>::new(run);
     let _ = target.add_event_listener_with_callback(event, handler.as_ref().unchecked_ref());

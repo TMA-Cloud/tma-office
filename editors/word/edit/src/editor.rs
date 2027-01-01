@@ -119,6 +119,8 @@ impl Word {
 }
 
 impl Editor for Word {
+    const SHORTCUTS: &'static str = "bdefghijklu";
+
     fn in_front(&mut self) -> Option<String> {
         let session = &self.app.session;
         let named = session.path.as_ref().and_then(|p| p.file_name()).and_then(|n| n.to_str());

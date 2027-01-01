@@ -3,6 +3,7 @@
 
 #[cfg(target_arch = "wasm32")]
 mod interface_fonts;
+pub mod keys;
 #[cfg(target_arch = "wasm32")]
 mod letters;
 #[cfg(target_arch = "wasm32")]

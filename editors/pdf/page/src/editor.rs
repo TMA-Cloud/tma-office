@@ -136,6 +136,8 @@ impl PdfEditor {
 }
 
 impl Editor for PdfEditor {
+    const SHORTCUTS: &'static str = "bdfjkl";
+
     fn in_front(&mut self) -> Option<String> {
         if self.ours.is_none() {
             self.ours = Some(self.active()?.id);

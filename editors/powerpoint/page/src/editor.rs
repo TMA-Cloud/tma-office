@@ -201,6 +201,8 @@ impl PowerPoint {
 }
 
 impl Editor for PowerPoint {
+    const SHORTCUTS: &'static str = "bdefhijklu";
+
     fn in_front(&mut self) -> Option<String> {
         let path = self.doc()?.path.clone().unwrap_or_default();
         if path != self.path {

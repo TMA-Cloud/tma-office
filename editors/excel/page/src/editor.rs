@@ -253,6 +253,8 @@ impl Excel {
 }
 
 impl Editor for Excel {
+    const SHORTCUTS: &'static str = "bdefghiklu";
+
     fn in_front(&mut self) -> Option<String> {
         if self.ours.is_none() {
             let from_cloud = |doc: &DocState| doc.wb.source_path.as_deref() == Some(Path::new(&self.name));

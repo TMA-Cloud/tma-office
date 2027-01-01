@@ -1,6 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { boldOf, docx, rich, textOf } from './docx.mjs';
-import { AUTOSAVE, drawn, expect, inOneFrame, MIXED, noAutosave, ready, save, test, typeAtOnce } from './page.mjs';
+import {
+  AUTOSAVE,
+  drawn,
+  expect,
+  inOneFrame,
+  MIXED,
+  noAutosave,
+  ready,
+  runsOn,
+  save,
+  test,
+  typeAtOnce,
+} from './page.mjs';
 
 test.beforeEach(({ cloud }) => {
   cloud.add('letter', 'Letter.docx', docx('The first line of the letter', 'and the second one'));
@@ -140,6 +152,8 @@ test('a shortcut acts before the keys pressed after it', async ({ page, cloud })
 });
 
 test('so does one with Alt or an F-key', async ({ page, cloud }) => {
+  // On a Mac, Option with a letter types.
+  await runsOn(page, 'windows');
   await edit(page, cloud);
   await inOneFrame(page, async () => {
     // Alt+X turns the code before it into its character, and F8 selects the word.
@@ -156,6 +170,7 @@ test('so does one with Alt or an F-key', async ({ page, cloud }) => {
 });
 
 test('what is typed after Alt+Q goes to the search box', async ({ page, cloud }) => {
+  await runsOn(page, 'windows');
   await noAutosave(page);
   await edit(page, cloud);
   await inOneFrame(page, async () => {
@@ -169,6 +184,68 @@ test('what is typed after Alt+Q goes to the search box', async ({ page, cloud })
   await save(page);
   await expect.poll(() => cloud.saves.length).toBe(1);
   expect(boldOf(cloud.saves[0].bytes)).toBe('strong');
+});
+
+test('the browser leaves the shortcuts of the editor to it', async ({ page, cloud }) => {
+  await edit(page, cloud);
+  await page.evaluate(() => {
+    window.pressed = [];
+    window.addEventListener('keydown', (e) => window.pressed.push(e), true);
+  });
+  for (const key of ['l', 'e', 'u', 'd', 'f', 'c', 'v', 'r']) await page.keyboard.press(`ControlOrMeta+${key}`);
+  const kept = await page.evaluate(() => window.pressed.filter((e) => e.defaultPrevented).map((e) => e.key));
+  expect(kept.join('')).toBe('leudf');
+});
+
+test.describe('on a Mac', () => {
+  test.beforeEach(({ page }) => runsOn(page, 'mac'));
+  /** Sends one key as a Mac does; Safari says nothing of a key that goes up while Cmd is down. */
+  const tell = (page, kind, key, code, held = {}) =>
+    page.evaluate(
+      ([name, init]) => document.querySelector('canvas + input').dispatchEvent(new KeyboardEvent(name, init)),
+      [kind, { key, code, keyCode: code.charCodeAt(3), bubbles: true, cancelable: true, ...held }],
+    );
+
+  test('Option types its characters', async ({ page, cloud }) => {
+    await edit(page, cloud);
+    for (const [character, code] of [
+      ['©', 'KeyG'],
+      ['œ', 'KeyQ'],
+      ['@', 'KeyL'],
+    ]) {
+      await tell(page, 'keydown', 'Alt', 'AltLeft', { altKey: true });
+      await tell(page, 'keydown', character, code, { altKey: true });
+      await drawn(page);
+      await page.evaluate((data) => {
+        const field = document.querySelector('canvas + input');
+        field.value += data;
+        field.dispatchEvent(new InputEvent('input', { data, inputType: 'insertText', bubbles: true }));
+      }, character);
+      await tell(page, 'keyup', character, code, { altKey: true });
+      await tell(page, 'keyup', 'Alt', 'AltLeft');
+      await drawn(page);
+    }
+    await save(page);
+    await expect.poll(() => lastText(cloud)).toContain('©œ@');
+  });
+
+  test('a shortcut pressed twice at once works twice', async ({ page, cloud }) => {
+    await edit(page, cloud);
+    const bold = async () => {
+      await tell(page, 'keydown', 'Meta', 'MetaLeft', { metaKey: true });
+      await tell(page, 'keydown', 'b', 'KeyB', { metaKey: true });
+      await tell(page, 'keyup', 'Meta', 'MetaLeft');
+    };
+    await inOneFrame(page, async () => {
+      await bold();
+      await page.keyboard.type('strong');
+      await bold();
+      await page.keyboard.type(' again');
+    });
+    await tell(page, 'keydown', 's', 'KeyS', { metaKey: true });
+    await expect.poll(() => lastText(cloud)).toContain('strong again');
+    expect(boldOf(cloud.saves.at(-1).bytes)).toBe('strong');
+  });
 });
 
 test('copied and cut words keep their formatting', async ({ page, context, browserName, cloud }) => {

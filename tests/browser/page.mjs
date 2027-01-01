@@ -34,6 +34,13 @@ export const noAutosave = (page) =>
     if (location.protocol.startsWith('http')) localStorage.setItem('tma-office.autosave', 'off');
   });
 
+const AGENTS = { mac: 'Macintosh; Intel Mac OS X 10_15_7', windows: 'Windows NT 10.0; Win64; x64' };
+/** Makes the page take the computer for a Mac or one with Windows; each test browser names another one. */
+export const runsOn = (page, system) =>
+  page.addInitScript((agent) => {
+    Object.defineProperty(Navigator.prototype, 'userAgent', { get: () => agent });
+  }, `Mozilla/5.0 (${AGENTS[system]})`);
+
 /** Longer than AutoSave ever waits here: up to half a minute after the one before. */
 export const AUTOSAVE = { timeout: 60_000 };
 
